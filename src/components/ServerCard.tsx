@@ -1,5 +1,5 @@
 import React from 'react';
-import { Terminal, Users, Wifi, RefreshCw, ChevronRight, Settings2, Trash2 } from 'lucide-react';
+import { Terminal, Users, Wifi, RefreshCw, ChevronRight, Settings2, Trash2, Lock, ShieldCheck } from 'lucide-react';
 import { MinecraftServer } from '../types/minecraft';
 import { MinecraftFormattedText } from '../utils/minecraftColors';
 
@@ -22,6 +22,7 @@ export const ServerCard: React.FC<ServerCardProps> = ({
 }) => {
   const status = server.cachedStatus;
   const isOnline = status?.online ?? false;
+  const hasVaultPassword = !!(server.rconPassword || server.isVaultProtected);
 
   return (
     <div className="group relative bg-slate-900/90 border border-slate-800/80 hover:border-slate-700/80 rounded-2xl p-4 sm:p-5 transition-all shadow-md hover:shadow-xl hover:shadow-black/40 text-slate-100 flex flex-col justify-between">
@@ -37,9 +38,19 @@ export const ServerCard: React.FC<ServerCardProps> = ({
               title={isOnline ? 'Server Online' : 'Server Offline'}
             />
             <div>
-              <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-emerald-400 transition-colors line-clamp-1">
-                {server.name}
-              </h3>
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-base sm:text-lg font-bold text-white group-hover:text-emerald-400 transition-colors line-clamp-1">
+                  {server.name}
+                </h3>
+                {hasVaultPassword && (
+                  <span
+                    className="p-0.5 rounded bg-emerald-950/70 border border-emerald-800/60 text-emerald-400 shrink-0"
+                    title="Protected by On-Device AES-256 Vault"
+                  >
+                    <Lock className="w-3 h-3" />
+                  </span>
+                )}
+              </div>
               <p className="text-xs text-slate-400 font-mono">
                 {server.host}:{server.port}
                 {server.isSandbox && (

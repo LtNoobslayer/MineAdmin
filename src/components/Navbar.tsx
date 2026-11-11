@@ -1,27 +1,29 @@
 import React from 'react';
-import { Server, Plus, ChevronLeft, Terminal, Users, Sparkles } from 'lucide-react';
+import { Server, Plus, ChevronLeft, Smartphone, ShieldCheck, Lock } from 'lucide-react';
 import { MinecraftServer } from '../types/minecraft';
 
 interface NavbarProps {
   selectedServer: MinecraftServer | null;
   onSelectServer: (server: MinecraftServer | null) => void;
   onOpenAddServer: () => void;
-  activeTab?: string;
-  onTabChange?: (tab: string) => void;
+  onOpenAndroidModal?: () => void;
+  onOpenVaultModal?: () => void;
+  isPWAInstalled?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   selectedServer,
   onSelectServer,
   onOpenAddServer,
-  activeTab,
-  onTabChange,
+  onOpenAndroidModal,
+  onOpenVaultModal,
+  isPWAInstalled,
 }) => {
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md px-4 sm:px-6 py-3">
-      <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+    <header className="sticky top-0 z-40 w-full border-b border-slate-800/80 bg-slate-950/90 backdrop-blur-md px-3 sm:px-6 py-2.5 sm:py-3">
+      <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
         {/* Zone 1: Brand Wordmark */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
           {selectedServer && (
             <button
               onClick={() => onSelectServer(null)}
@@ -43,7 +45,12 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
               <Server className="w-4 h-4" />
             </div>
-            <span>MineAdmin</span>
+            <div className="flex items-center gap-1.5">
+              <span>MineAdmin</span>
+              <span className="hidden sm:inline-block text-[10px] font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-1.5 py-0.2 rounded">
+                Android
+              </span>
+            </div>
           </a>
         </div>
 
@@ -62,22 +69,51 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           ) : (
             <span className="text-xs text-slate-500">
-              Java Server Management & Console Automation
+              On-Device Java Server Manager · Encrypted RCON Vault
             </span>
           )}
         </div>
 
-        {/* Zone 3: 1 Primary Action */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Zone 3: Header Actions: Vault, Android Install, Add Server */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Security Vault Button */}
+          {onOpenVaultModal && (
+            <button
+              onClick={onOpenVaultModal}
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              title="On-Device AES-256 Security Vault"
+              aria-label="Security Vault"
+            >
+              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="hidden sm:inline">Vault</span>
+            </button>
+          )}
+
+          {/* Android App Button */}
+          {onOpenAndroidModal && (
+            <button
+              onClick={onOpenAndroidModal}
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              title="Android App Installation & On-Device Details"
+              aria-label="Android App"
+            >
+              <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span className="hidden sm:inline">{isPWAInstalled ? 'Android App' : 'Install App'}</span>
+            </button>
+          )}
+
+          {/* Add Server Button */}
           <button
             onClick={onOpenAddServer}
             className="flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] shadow-sm shadow-emerald-950"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Server</span>
+            <span className="hidden xs:inline">Add Server</span>
+            <span className="xs:hidden">Add</span>
           </button>
         </div>
       </div>
     </header>
   );
 };
+

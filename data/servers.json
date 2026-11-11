@@ -7,6 +7,7 @@
     "rconPort": 25575,
     "isSandbox": true,
     "notes": "Simulated high-activity survival community with active online players and real-time world events.",
+    "worldSpawn": { "x": 140, "y": 68, "z": -200 },
     "cachedStatus": {
       "online": true,
       "motd": "§a⛏ §lMineAdmin Survival SMP §r§7[1.21.1]\n§e§lNEW §6Nether Hub & Trading Outpost!",
@@ -21,32 +22,8 @@
       "uptime": "4d 18h 32m",
       "weather": "clear",
       "timeOfDay": "noon",
-      "timeTicks": 6000
-    }
-  },
-  {
-    "id": "sandbox-creative",
-    "name": "Mega Builders Creative",
-    "host": "creative.sandbox.internal",
-    "port": 25566,
-    "rconPort": 25576,
-    "isSandbox": true,
-    "notes": "PlotSquared creative world with massive structures and worldedit enabled.",
-    "cachedStatus": {
-      "online": true,
-      "motd": "§d✦ §bMega Builders Creative §7| §fPlots, WorldEdit & Voxels\n§aJoin the weekly megabuild contest!",
-      "pingMs": 24,
-      "playersOnline": 3,
-      "playersMax": 30,
-      "version": "Purpur 1.21",
-      "tps": 20,
-      "memoryUsedMb": 2150,
-      "memoryMaxMb": 6144,
-      "cpuPercent": 8,
-      "uptime": "1d 06h 15m",
-      "weather": "clear",
-      "timeOfDay": "day",
-      "timeTicks": 2000
+      "timeTicks": 6000,
+      "worldSpawn": { "x": 140, "y": 68, "z": -200 }
     }
   }
 ]

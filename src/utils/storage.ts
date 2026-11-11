@@ -4,6 +4,8 @@ const SERVERS_STORAGE_KEY = 'mineadmin_servers_v1';
 const HISTORY_STORAGE_KEY = 'mineadmin_command_history_v1';
 const MACROS_STORAGE_KEY = 'mineadmin_macros_v1';
 
+const HIDE_SANDBOX_STORAGE_KEY = 'mineadmin_hide_sandbox_v1';
+
 export const DEFAULT_SERVERS: MinecraftServer[] = [
   {
     id: 'sandbox-smp',
@@ -30,33 +32,6 @@ export const DEFAULT_SERVERS: MinecraftServer[] = [
       timeOfDay: 'noon',
       timeTicks: 6000,
       worldSpawn: { x: 140, y: 68, z: -200 },
-    },
-  },
-  {
-    id: 'sandbox-creative',
-    name: 'Mega Builders Creative',
-    host: 'creative.sandbox.internal',
-    port: 25566,
-    rconPort: 25576,
-    isSandbox: true,
-    notes: 'PlotSquared creative world with massive structures and worldedit enabled.',
-    worldSpawn: { x: 400, y: 65, z: 120 },
-    cachedStatus: {
-      online: true,
-      motd: '§d✦ §bMega Builders Creative §7| §fPlots, WorldEdit & Voxels\n§aJoin the weekly megabuild contest!',
-      pingMs: 24,
-      playersOnline: 3,
-      playersMax: 30,
-      version: 'Purpur 1.21',
-      tps: 20.0,
-      memoryUsedMb: 2150,
-      memoryMaxMb: 6144,
-      cpuPercent: 8,
-      uptime: '1d 06h 15m',
-      weather: 'clear',
-      timeOfDay: 'day',
-      timeTicks: 2000,
-      worldSpawn: { x: 400, y: 65, z: 120 },
     },
   },
 ];
@@ -144,10 +119,34 @@ export function loadServers(): MinecraftServer[] {
       return DEFAULT_SERVERS;
     }
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_SERVERS;
+    if (Array.isArray(parsed) && parsed.length > 0) {
+      // Trim out any legacy second sandbox server
+      const trimmed = parsed.filter((s: MinecraftServer) => s.id !== 'sandbox-creative');
+      if (trimmed.length !== parsed.length) {
+        saveServers(trimmed);
+      }
+      return trimmed.length > 0 ? trimmed : DEFAULT_SERVERS;
+    }
+    return DEFAULT_SERVERS;
   } catch (e) {
     console.error('Failed to parse saved servers, loading defaults', e);
     return DEFAULT_SERVERS;
+  }
+}
+
+export function loadHideSandbox(): boolean {
+  try {
+    return localStorage.getItem(HIDE_SANDBOX_STORAGE_KEY) === 'true';
+  } catch (e) {
+    return false;
+  }
+}
+
+export function saveHideSandbox(hide: boolean): void {
+  try {
+    localStorage.setItem(HIDE_SANDBOX_STORAGE_KEY, hide ? 'true' : 'false');
+  } catch (e) {
+    console.error('Failed to save hide sandbox setting', e);
   }
 }
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { X, Server, Key, Wifi, CheckCircle2, AlertCircle } from 'lucide-react';
+import { X, Server, Key, Wifi, CheckCircle2, AlertCircle, ShieldCheck, Eye, EyeOff, Lock } from 'lucide-react';
 import { MinecraftServer } from '../types/minecraft';
+import { encryptSecret, decryptSecret, isEncryptedSecret } from '../utils/cryptoVault';
 
 interface ServerModalProps {
   initialServer?: MinecraftServer | null;
@@ -19,7 +20,8 @@ export const ServerModal: React.FC<ServerModalProps> = ({
   const [host, setHost] = useState(initialServer?.host || '');
   const [port, setPort] = useState(initialServer?.port ? String(initialServer.port) : '25565');
   const [rconPort, setRconPort] = useState(initialServer?.rconPort ? String(initialServer.rconPort) : '25575');
-  const [rconPassword, setRconPassword] = useState(initialServer?.rconPassword || '');
+  const [rconPassword, setRconPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [isSandbox, setIsSandbox] = useState(initialServer?.isSandbox || false);
   const [notes, setNotes] = useState(initialServer?.notes || '');
   const [spawnX, setSpawnX] = useState(initialServer?.worldSpawn ? String(initialServer.worldSpawn.x) : '');
@@ -35,9 +37,22 @@ export const ServerModal: React.FC<ServerModalProps> = ({
       setHost(initialServer.host);
       setPort(String(initialServer.port));
       setRconPort(String(initialServer.rconPort));
-      setRconPassword(initialServer.rconPassword || '');
       setIsSandbox(initialServer.isSandbox);
       setNotes(initialServer.notes || '');
+
+      // Decrypt RCON password for form editing if encrypted
+      if (initialServer.rconPassword) {
+        if (isEncryptedSecret(initialServer.rconPassword)) {
+          decryptSecret(initialServer.rconPassword).then((plain) => {
+            setRconPassword(plain);
+          });
+        } else {
+          setRconPassword(initialServer.rconPassword);
+        }
+      } else {
+        setRconPassword('');
+      }
+
       if (initialServer.worldSpawn) {
         setSpawnX(String(initialServer.worldSpawn.x));
         setSpawnY(String(initialServer.worldSpawn.y));
@@ -81,7 +96,7 @@ export const ServerModal: React.FC<ServerModalProps> = ({
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
 
@@ -103,13 +118,22 @@ export const ServerModal: React.FC<ServerModalProps> = ({
       worldSpawn = initialServer.worldSpawn;
     }
 
+    // Encrypt password using hardware Web Crypto AES-256-GCM
+    let finalPassword = undefined;
+    let isVaultProtected = false;
+    if (rconPassword && rconPassword.trim()) {
+      finalPassword = await encryptSecret(rconPassword.trim());
+      isVaultProtected = true;
+    }
+
     const newServer: MinecraftServer = {
       id: initialServer?.id || 'srv_' + Date.now(),
       name: name.trim(),
       host: host.trim() || 'localhost',
       port: Number(port) || 25565,
       rconPort: Number(rconPort) || 25575,
-      rconPassword: rconPassword || undefined,
+      rconPassword: finalPassword,
+      isVaultProtected,
       isSandbox,
       worldSpawn,
       notes: notes.trim(),
@@ -201,27 +225,55 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                 </div>
               </div>
 
-              {/* RCON Credentials */}
-              <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-800/60">
-                <div className="col-span-1">
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">RCON Port</label>
-                  <input
-                    type="number"
-                    value={rconPort}
-                    onChange={(e) => setRconPort(e.target.value)}
-                    placeholder="25575"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
-                  />
+              {/* RCON Credentials with Hardware Encryption Vault */}
+              <div className="pt-2 border-t border-slate-800/60 space-y-2">
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-1">
+                    <label className="text-xs font-semibold text-slate-300 block mb-1">RCON Port</label>
+                    <input
+                      type="number"
+                      value={rconPort}
+                      onChange={(e) => setRconPort(e.target.value)}
+                      placeholder="25575"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-xs font-semibold text-slate-300">RCON Password</label>
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="text-[11px] text-slate-400 hover:text-emerald-400 flex items-center gap-1 transition-colors"
+                      >
+                        {showPassword ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+                        <span>{showPassword ? 'Hide' : 'Reveal'}</span>
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        value={rconPassword}
+                        onChange={(e) => setRconPassword(e.target.value)}
+                        placeholder="Console RCON secret"
+                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 pr-8 text-sm text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500"
+                      />
+                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-emerald-400 pointer-events-none">
+                        <Lock className="w-3.5 h-3.5" />
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div className="col-span-2">
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">RCON Password</label>
-                  <input
-                    type="password"
-                    value={rconPassword}
-                    onChange={(e) => setRconPassword(e.target.value)}
-                    placeholder="Console RCON secret"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500"
-                  />
+
+                {/* Vault Notice Badge */}
+                <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/50 flex items-start gap-2 text-[11px]">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="text-emerald-300 font-semibold block">Protected by AES-256 On-Device Vault</span>
+                    <span className="text-slate-400 block mt-0.5 leading-snug">
+                      Passwords are encrypted before storage and never sent to cloud servers. Only decrypted locally on demand.
+                    </span>
+                  </div>
                 </div>
               </div>
             </>

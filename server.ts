@@ -19,6 +19,7 @@ const INITIAL_DEFAULT_SERVERS = [
     rconPort: 25575,
     isSandbox: true,
     notes: 'Simulated high-activity survival community with active online players and real-time world events.',
+    worldSpawn: { x: 140, y: 68, z: -200 },
     cachedStatus: {
       online: true,
       motd: '§a⛏ §lMineAdmin Survival SMP §r§7[1.21.1]\n§e§lNEW §6Nether Hub & Trading Outpost!',
@@ -34,31 +35,7 @@ const INITIAL_DEFAULT_SERVERS = [
       weather: 'clear',
       timeOfDay: 'noon',
       timeTicks: 6000,
-    },
-  },
-  {
-    id: 'sandbox-creative',
-    name: 'Mega Builders Creative',
-    host: 'creative.sandbox.internal',
-    port: 25566,
-    rconPort: 25576,
-    isSandbox: true,
-    notes: 'PlotSquared creative world with massive structures and worldedit enabled.',
-    cachedStatus: {
-      online: true,
-      motd: '§d✦ §bMega Builders Creative §7| §fPlots, WorldEdit & Voxels\n§aJoin the weekly megabuild contest!',
-      pingMs: 24,
-      playersOnline: 3,
-      playersMax: 30,
-      version: 'Purpur 1.21',
-      tps: 20.0,
-      memoryUsedMb: 2150,
-      memoryMaxMb: 6144,
-      cpuPercent: 8,
-      uptime: '1d 06h 15m',
-      weather: 'clear',
-      timeOfDay: 'day',
-      timeTicks: 2000,
+      worldSpawn: { x: 140, y: 68, z: -200 },
     },
   },
 ];
@@ -72,7 +49,11 @@ function getStoredServers(): any[] {
       const data = fs.readFileSync(SERVERS_FILE, 'utf-8');
       const parsed = JSON.parse(data);
       if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed;
+        const trimmed = parsed.filter((s: any) => s.id !== 'sandbox-creative');
+        if (trimmed.length !== parsed.length) {
+          fs.writeFileSync(SERVERS_FILE, JSON.stringify(trimmed, null, 2), 'utf-8');
+        }
+        return trimmed.length > 0 ? trimmed : INITIAL_DEFAULT_SERVERS;
       }
     }
     fs.writeFileSync(SERVERS_FILE, JSON.stringify(INITIAL_DEFAULT_SERVERS, null, 2), 'utf-8');

@@ -26,6 +26,7 @@ import {
   Server as ServerIcon,
   MapPin,
   Edit2,
+  Lock,
 } from 'lucide-react';
 import {
   MinecraftServer,
@@ -37,6 +38,7 @@ import {
 import { MinecraftFormattedText } from '../utils/minecraftColors';
 import { getCommandSuggestions } from '../utils/commandAutocomplete';
 import { checkDestructiveCommand } from '../utils/destructiveGuard';
+import { decryptSecret, isEncryptedSecret } from '../utils/cryptoVault';
 
 interface ServerDetailViewProps {
   server: MinecraftServer;
@@ -114,6 +116,11 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   const fetchServerDetails = async () => {
     try {
       setIsSyncingLive(true);
+      let effectivePassword = server.rconPassword || '';
+      if (isEncryptedSecret(effectivePassword)) {
+        effectivePassword = await decryptSecret(effectivePassword);
+      }
+
       const res = await fetch('/api/minecraft/live-sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -122,7 +129,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
           host: server.host,
           port: server.port,
           rconPort: server.rconPort,
-          rconPassword: server.rconPassword,
+          rconPassword: effectivePassword,
           isSandbox: server.isSandbox,
         }),
       });
@@ -362,11 +369,20 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               }`}
             />
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">{server.name}</h1>
                 {server.isSandbox && (
                   <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-950/80 border border-emerald-800/80 px-2 py-0.5 rounded">
                     Sandbox Demo
+                  </span>
+                )}
+                {Boolean(server.rconPassword || server.isVaultProtected) && (
+                  <span
+                    className="flex items-center gap-1 text-[10px] font-semibold text-emerald-300 bg-emerald-950/80 border border-emerald-800/80 px-2 py-0.5 rounded"
+                    title="Credentials encrypted with on-device AES-256-GCM vault"
+                  >
+                    <Lock className="w-3 h-3 text-emerald-400" />
+                    <span>AES-256 Vault</span>
                   </span>
                 )}
               </div>

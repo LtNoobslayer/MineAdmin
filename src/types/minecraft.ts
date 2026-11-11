@@ -9,6 +9,7 @@ export interface MinecraftServer {
   port: number;
   rconPort: number;
   rconPassword?: string;
+  isVaultProtected?: boolean;
   isSandbox: boolean;
   notes?: string;
   worldSpawn?: { x: number; y: number; z: number } | null;
