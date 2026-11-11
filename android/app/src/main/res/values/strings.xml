@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MineAdmin</string>
+    <string name="title_activity_main">MineAdmin</string>
+    <string name="package_name">com.mineadmin.mobile</string>
+    <string name="custom_url_scheme">com.mineadmin.mobile</string>
+</resources>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>MineAdmin Mobile</title>
+    <meta name="description" content="On-device Android Minecraft Java server manager with encrypted RCON vault, live telemetry, and player moderation." />
+    <meta name="theme-color" content="#090d10" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:title" content="MineAdmin Mobile" />
+    <meta property="og:description" content="On-device Android Minecraft Java server manager with encrypted RCON vault, live telemetry, and player moderation." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+      // HMR is disabled in AI Studio container environment.
+      // Intercept vite-hmr WebSockets to prevent transport connection failures.
+      (function() {
+        if (typeof window !== 'undefined' && window.WebSocket) {
+          var OrigWebSocket = window.WebSocket;
+          var MockHmrWebSocket = function(url, protocols) {
+            if (protocols === 'vite-hmr' || (typeof url === 'string' && (url.indexOf('token=') !== -1 || url.indexOf('vite-hmr') !== -1))) {
+              var target = new EventTarget();
+              target.readyState = 1; // WebSocket.OPEN
+              target.OPEN = 1;
+              target.CLOSED = 3;
+              target.CLOSING = 2;
+              target.CONNECTING = 0;
+              target.send = function() {};
+              target.close = function() {};
+              return target;
+            }
+            return new OrigWebSocket(url, protocols);
+          };
+          MockHmrWebSocket.prototype = OrigWebSocket.prototype;
+          MockHmrWebSocket.OPEN = 1;
+          MockHmrWebSocket.CONNECTING = 0;
+          MockHmrWebSocket.CLOSING = 2;
+          MockHmrWebSocket.CLOSED = 3;
+          window.WebSocket = MockHmrWebSocket;
+        }
+
+        // Intercept console.error to filter any remaining Vite WebSocket connection notices
+        if (typeof console !== 'undefined' && console.error) {
+          var origConsoleError = console.error;
+          console.error = function() {
+            var msg = Array.prototype.slice.call(arguments).map(function(a) {
+              return typeof a === 'object' && a ? (a.message || a.stack || String(a)) : String(a);
+            }).join(' ');
+            if (msg.indexOf('WebSocket') !== -1 || msg.indexOf('createWebSocketModuleRunnerTransport') !== -1 || msg.indexOf('[vite] failed to connect') !== -1) {
+              return;
+            }
+            return origConsoleError.apply(console, arguments);
+          };
+        }
+
+        // Global error & unhandledrejection suppressors
+        window.addEventListener('error', function(event) {
+          if (event && (
+            (event.message && (event.message.indexOf('WebSocket') !== -1 || event.message.indexOf('createWebSocketModuleRunnerTransport') !== -1)) ||
+            (event.filename && event.filename.indexOf('@vite/client') !== -1)
+          )) {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+          }
+        }, true);
+
+        window.addEventListener('unhandledrejection', function(event) {
+          var reason = event && event.reason ? (event.reason.message || event.reason.stack || String(event.reason)) : '';
+          if (reason.indexOf('WebSocket') !== -1 || reason.indexOf('createWebSocketModuleRunnerTransport') !== -1) {
+            event.stopImmediatePropagation();
+            event.preventDefault();
+          }
+        }, true);
+      })();
+    </script>
+    <script type="module" crossorigin src="/assets/index-DyRR5V_D.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-CRHxJlG9.css">
+  <link rel="manifest" href="/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/registerSW.js"></script></head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
+

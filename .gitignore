@@ -6,3 +6,14 @@ coverage/
 *.log
 .env*
 !.env.example
+.dev.pid
+
+# Android / Gradle caches
+.gradle/
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+android/capacitor-cordova-android-plugins/build/
+*.hprof
+.aistudio/
