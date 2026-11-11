@@ -4,12 +4,14 @@ import { ConnectedPlayer } from '../types/minecraft';
 
 interface PlayerActionModalProps {
   player: ConnectedPlayer;
+  worldSpawn?: { x: number; y: number; z: number } | null;
   onClose: () => void;
   onExecuteCommand: (command: string) => void;
 }
 
 export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
   player,
+  worldSpawn,
   onClose,
   onExecuteCommand,
 }) => {
@@ -26,7 +28,7 @@ export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
     setWhisperMsg('');
   };
 
-  const getDimensionLabel = (dim: string) => {
+  const getDimensionLabel = (dim?: string) => {
     switch (dim) {
       case 'the_nether':
         return { label: 'The Nether', bg: 'bg-red-950/60 text-red-400 border-red-800/60' };
@@ -89,38 +91,70 @@ export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
           </button>
         </div>
 
-        {/* Vitals & Location Chips */}
+        {/* Vitals & Location Chips - Omit unpulled placeholder data */}
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 my-4">
-          <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5">
-            <span className="text-[10px] text-slate-400 block mb-1">Dimension</span>
-            <span className={`text-xs font-semibold px-2 py-0.5 rounded border inline-block ${dimInfo.bg}`}>
-              {dimInfo.label}
-            </span>
-          </div>
+          {player.dimension ? (
+            <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5">
+              <span className="text-[10px] text-slate-400 block mb-1">Dimension</span>
+              <span className={`text-xs font-semibold px-2 py-0.5 rounded border inline-block ${dimInfo.bg}`}>
+                {dimInfo.label}
+              </span>
+            </div>
+          ) : (
+            <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5">
+              <span className="text-[10px] text-slate-400 block mb-1">Account Role</span>
+              <span className="text-xs font-semibold px-2 py-0.5 rounded border inline-block bg-slate-900 border-slate-700 text-slate-300">
+                {player.isOp ? 'Operator (OP)' : 'Player'}
+              </span>
+            </div>
+          )}
 
-          <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5">
-            <span className="text-[10px] text-slate-400 block mb-1">Coordinates</span>
-            <span className="text-xs font-mono font-semibold text-slate-200">
-              {player.coordinates.x}, {player.coordinates.y}, {player.coordinates.z}
-            </span>
-          </div>
+          {player.coordinates ? (
+            <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5">
+              <span className="text-[10px] text-slate-400 block mb-1">Player Location</span>
+              <span className="text-xs font-mono font-semibold text-slate-200">
+                {player.coordinates.x}, {player.coordinates.y}, {player.coordinates.z}
+              </span>
+            </div>
+          ) : (
+            <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5">
+              <span className="text-[10px] text-slate-400 block mb-1">World Spawn</span>
+              <span className="text-xs font-mono font-semibold text-cyan-300">
+                {worldSpawn ? `${worldSpawn.x}, ${worldSpawn.y}, ${worldSpawn.z}` : 'Default (/spawn)'}
+              </span>
+            </div>
+          )}
 
           <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5 col-span-2 sm:col-span-1">
-            <span className="text-[10px] text-slate-400 block mb-1">Ping & Health</span>
+            <span className="text-[10px] text-slate-400 block mb-1">
+              {player.health !== undefined ? 'Ping & Health' : 'Session Status'}
+            </span>
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-              <span className="text-emerald-400 font-mono">{player.ping}ms</span>
-              <span>·</span>
-              <span className="flex items-center gap-1 text-red-400">
-                <Heart className="w-3.5 h-3.5 fill-current" />
-                {player.health}/20
-              </span>
+              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+              <span className="text-emerald-400">Online</span>
+              {player.ping !== undefined && (
+                <span className="text-slate-400 font-mono text-[11px]">({player.ping}ms)</span>
+              )}
+              {player.health !== undefined && (
+                <span className="flex items-center gap-1 text-red-400 ml-auto">
+                  <Heart className="w-3.5 h-3.5 fill-current" />
+                  {player.health}/20
+                </span>
+              )}
             </div>
           </div>
         </div>
 
         {/* Gamemode Segmented Picker */}
         <div className="mb-4">
-          <label className="text-xs font-semibold text-slate-300 block mb-2">Game Mode</label>
+          <div className="flex items-center justify-between mb-2">
+            <label className="text-xs font-semibold text-slate-300">Game Mode</label>
+            {player.gamemode && (
+              <span className="text-[11px] text-slate-400 capitalize">
+                Current: <strong className="text-emerald-400">{player.gamemode}</strong>
+              </span>
+            )}
+          </div>
           <div className="grid grid-cols-4 gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl">
             {(['survival', 'creative', 'adventure', 'spectator'] as const).map((mode) => (
               <button
@@ -157,15 +191,33 @@ export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
 
         {/* Quick Admin Actions */}
         <div className="space-y-2 mb-6">
-          <label className="text-xs font-semibold text-slate-300 block">Actions & Teleport</label>
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-slate-300 block">Actions & Teleport</label>
+            {worldSpawn && (
+              <span className="text-[11px] font-mono text-cyan-400/90">
+                Spawn: X:{worldSpawn.x} Y:{worldSpawn.y} Z:{worldSpawn.z}
+              </span>
+            )}
+          </div>
           
           <div className="grid grid-cols-2 gap-2">
             <button
-              onClick={() => onExecuteCommand(`/tp ${player.username} 0 70 0`)}
+              onClick={() => {
+                if (worldSpawn) {
+                  onExecuteCommand(`/tp ${player.username} ${worldSpawn.x} ${worldSpawn.y} ${worldSpawn.z}`);
+                } else {
+                  onExecuteCommand(`/spawn ${player.username}`);
+                }
+              }}
               className="py-2.5 px-3 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl text-xs font-medium text-slate-200 flex items-center gap-2 transition-colors active:scale-[0.98]"
+              title={worldSpawn ? `Teleport ${player.username} to world spawn (${worldSpawn.x}, ${worldSpawn.y}, ${worldSpawn.z})` : `Warp ${player.username} to spawn`}
             >
-              <Compass className="w-3.5 h-3.5 text-cyan-400" />
-              <span>TP to Spawn (0, 70, 0)</span>
+              <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <span className="truncate">
+                {worldSpawn
+                  ? `TP to Spawn (${worldSpawn.x}, ${worldSpawn.y}, ${worldSpawn.z})`
+                  : 'Warp to Spawn (/spawn)'}
+              </span>
             </button>
 
             <button

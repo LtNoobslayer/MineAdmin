@@ -11,6 +11,7 @@ export interface MinecraftServer {
   rconPassword?: string;
   isSandbox: boolean;
   notes?: string;
+  worldSpawn?: { x: number; y: number; z: number } | null;
   cachedStatus?: ServerStatus;
   lastChecked?: string;
 }
@@ -26,6 +27,7 @@ export interface ServerStatus {
   protocol?: number;
   favicon?: string;
   samplePlayers?: Array<{ name: string; id: string }>;
+  worldSpawn?: { x: number; y: number; z: number } | null;
   error?: string;
   tps?: number;
   memoryUsedMb?: number;
@@ -40,13 +42,13 @@ export interface ServerStatus {
 export interface ConnectedPlayer {
   uuid: string;
   username: string;
-  ping: number;
-  gamemode: 'survival' | 'creative' | 'adventure' | 'spectator';
-  isOp: boolean;
-  dimension: 'overworld' | 'the_nether' | 'the_end';
-  coordinates: { x: number; y: number; z: number };
-  health: number; // 0 to 20
-  food: number;   // 0 to 20
+  ping?: number;
+  gamemode?: 'survival' | 'creative' | 'adventure' | 'spectator';
+  isOp?: boolean;
+  dimension?: 'overworld' | 'the_nether' | 'the_end';
+  coordinates?: { x: number; y: number; z: number };
+  health?: number; // 0 to 20
+  food?: number;   // 0 to 20
   joinedAt: string;
   isMuted?: boolean;
 }

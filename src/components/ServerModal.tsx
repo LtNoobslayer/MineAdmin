@@ -22,6 +22,9 @@ export const ServerModal: React.FC<ServerModalProps> = ({
   const [rconPassword, setRconPassword] = useState(initialServer?.rconPassword || '');
   const [isSandbox, setIsSandbox] = useState(initialServer?.isSandbox || false);
   const [notes, setNotes] = useState(initialServer?.notes || '');
+  const [spawnX, setSpawnX] = useState(initialServer?.worldSpawn ? String(initialServer.worldSpawn.x) : '');
+  const [spawnY, setSpawnY] = useState(initialServer?.worldSpawn ? String(initialServer.worldSpawn.y) : '');
+  const [spawnZ, setSpawnZ] = useState(initialServer?.worldSpawn ? String(initialServer.worldSpawn.z) : '');
 
   const [testingPing, setTestingPing] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -35,6 +38,15 @@ export const ServerModal: React.FC<ServerModalProps> = ({
       setRconPassword(initialServer.rconPassword || '');
       setIsSandbox(initialServer.isSandbox);
       setNotes(initialServer.notes || '');
+      if (initialServer.worldSpawn) {
+        setSpawnX(String(initialServer.worldSpawn.x));
+        setSpawnY(String(initialServer.worldSpawn.y));
+        setSpawnZ(String(initialServer.worldSpawn.z));
+      } else {
+        setSpawnX('');
+        setSpawnY('');
+        setSpawnZ('');
+      }
     }
   }, [initialServer]);
 
@@ -73,6 +85,24 @@ export const ServerModal: React.FC<ServerModalProps> = ({
     e.preventDefault();
     if (!name.trim()) return;
 
+    let worldSpawn: { x: number; y: number; z: number } | null = null;
+    if (
+      spawnX.trim() !== '' &&
+      spawnY.trim() !== '' &&
+      spawnZ.trim() !== '' &&
+      !isNaN(Number(spawnX)) &&
+      !isNaN(Number(spawnY)) &&
+      !isNaN(Number(spawnZ))
+    ) {
+      worldSpawn = {
+        x: Math.round(Number(spawnX)),
+        y: Math.round(Number(spawnY)),
+        z: Math.round(Number(spawnZ)),
+      };
+    } else if (initialServer?.worldSpawn) {
+      worldSpawn = initialServer.worldSpawn;
+    }
+
     const newServer: MinecraftServer = {
       id: initialServer?.id || 'srv_' + Date.now(),
       name: name.trim(),
@@ -81,6 +111,7 @@ export const ServerModal: React.FC<ServerModalProps> = ({
       rconPort: Number(rconPort) || 25575,
       rconPassword: rconPassword || undefined,
       isSandbox,
+      worldSpawn,
       notes: notes.trim(),
       cachedStatus: initialServer?.cachedStatus,
     };
@@ -195,6 +226,43 @@ export const ServerModal: React.FC<ServerModalProps> = ({
               </div>
             </>
           )}
+
+          {/* World Spawn Point (Optional) */}
+          <div className="pt-2 border-t border-slate-800/60">
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-xs font-semibold text-slate-300">World Spawn Coordinates (Optional)</label>
+              <span className="text-[10px] text-slate-500">For "TP to Spawn" buttons</span>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <input
+                  type="number"
+                  value={spawnX}
+                  onChange={(e) => setSpawnX(e.target.value)}
+                  placeholder="X (e.g. 100)"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <input
+                  type="number"
+                  value={spawnY}
+                  onChange={(e) => setSpawnY(e.target.value)}
+                  placeholder="Y (e.g. 64)"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+              <div>
+                <input
+                  type="number"
+                  value={spawnZ}
+                  onChange={(e) => setSpawnZ(e.target.value)}
+                  placeholder="Z (e.g. -200)"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            </div>
+          </div>
 
           {/* Test Ping Action */}
           <div className="pt-2">

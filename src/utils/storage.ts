@@ -13,6 +13,7 @@ export const DEFAULT_SERVERS: MinecraftServer[] = [
     rconPort: 25575,
     isSandbox: true,
     notes: 'Simulated high-activity survival community with active online players and real-time world events.',
+    worldSpawn: { x: 140, y: 68, z: -200 },
     cachedStatus: {
       online: true,
       motd: '§a⛏ §lMineAdmin Survival SMP §r§7[1.21.1]\n§e§lNEW §6Nether Hub & Trading Outpost!',
@@ -28,6 +29,7 @@ export const DEFAULT_SERVERS: MinecraftServer[] = [
       weather: 'clear',
       timeOfDay: 'noon',
       timeTicks: 6000,
+      worldSpawn: { x: 140, y: 68, z: -200 },
     },
   },
   {
@@ -38,6 +40,7 @@ export const DEFAULT_SERVERS: MinecraftServer[] = [
     rconPort: 25576,
     isSandbox: true,
     notes: 'PlotSquared creative world with massive structures and worldedit enabled.',
+    worldSpawn: { x: 400, y: 65, z: 120 },
     cachedStatus: {
       online: true,
       motd: '§d✦ §bMega Builders Creative §7| §fPlots, WorldEdit & Voxels\n§aJoin the weekly megabuild contest!',
@@ -53,6 +56,7 @@ export const DEFAULT_SERVERS: MinecraftServer[] = [
       weather: 'clear',
       timeOfDay: 'day',
       timeTicks: 2000,
+      worldSpawn: { x: 400, y: 65, z: 120 },
     },
   },
 ];
@@ -151,8 +155,35 @@ export function saveServers(servers: MinecraftServer[]): void {
   try {
     localStorage.setItem(SERVERS_STORAGE_KEY, JSON.stringify(servers));
   } catch (e) {
-    console.error('Failed to save servers', e);
+    console.error('Failed to save servers to localStorage', e);
   }
+}
+
+export async function syncServersToBackend(servers: MinecraftServer[]): Promise<void> {
+  try {
+    await fetch('/api/minecraft/servers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ servers }),
+    });
+  } catch (err) {
+    console.error('Failed to sync servers to backend', err);
+  }
+}
+
+export async function fetchServersFromBackend(): Promise<MinecraftServer[] | null> {
+  try {
+    const res = await fetch('/api/minecraft/servers');
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data.servers) && data.servers.length > 0) {
+        return data.servers;
+      }
+    }
+  } catch (err) {
+    console.error('Failed to fetch servers from backend', err);
+  }
+  return null;
 }
 
 export function loadCommandHistory(): string[] {

@@ -1,10 +1,100 @@
 import express from 'express';
+import fs from 'fs';
 import net from 'net';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const DATA_DIR = path.resolve(__dirname, 'data');
+const SERVERS_FILE = path.resolve(DATA_DIR, 'servers.json');
+
+const INITIAL_DEFAULT_SERVERS = [
+  {
+    id: 'sandbox-smp',
+    name: 'Survival SMP (Paper 1.21)',
+    host: 'smp.sandbox.internal',
+    port: 25565,
+    rconPort: 25575,
+    isSandbox: true,
+    notes: 'Simulated high-activity survival community with active online players and real-time world events.',
+    cachedStatus: {
+      online: true,
+      motd: '§a⛏ §lMineAdmin Survival SMP §r§7[1.21.1]\n§e§lNEW §6Nether Hub & Trading Outpost!',
+      pingMs: 18,
+      playersOnline: 7,
+      playersMax: 50,
+      version: 'Paper 1.21.1',
+      tps: 19.98,
+      memoryUsedMb: 3420,
+      memoryMaxMb: 8192,
+      cpuPercent: 14,
+      uptime: '4d 18h 32m',
+      weather: 'clear',
+      timeOfDay: 'noon',
+      timeTicks: 6000,
+    },
+  },
+  {
+    id: 'sandbox-creative',
+    name: 'Mega Builders Creative',
+    host: 'creative.sandbox.internal',
+    port: 25566,
+    rconPort: 25576,
+    isSandbox: true,
+    notes: 'PlotSquared creative world with massive structures and worldedit enabled.',
+    cachedStatus: {
+      online: true,
+      motd: '§d✦ §bMega Builders Creative §7| §fPlots, WorldEdit & Voxels\n§aJoin the weekly megabuild contest!',
+      pingMs: 24,
+      playersOnline: 3,
+      playersMax: 30,
+      version: 'Purpur 1.21',
+      tps: 20.0,
+      memoryUsedMb: 2150,
+      memoryMaxMb: 6144,
+      cpuPercent: 8,
+      uptime: '1d 06h 15m',
+      weather: 'clear',
+      timeOfDay: 'day',
+      timeTicks: 2000,
+    },
+  },
+];
+
+function getStoredServers(): any[] {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    if (fs.existsSync(SERVERS_FILE)) {
+      const data = fs.readFileSync(SERVERS_FILE, 'utf-8');
+      const parsed = JSON.parse(data);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed;
+      }
+    }
+    fs.writeFileSync(SERVERS_FILE, JSON.stringify(INITIAL_DEFAULT_SERVERS, null, 2), 'utf-8');
+    return INITIAL_DEFAULT_SERVERS;
+  } catch (err) {
+    console.error('Error reading servers file', err);
+    return INITIAL_DEFAULT_SERVERS;
+  }
+}
+
+function saveStoredServers(servers: any[]): boolean {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    fs.writeFileSync(SERVERS_FILE, JSON.stringify(servers, null, 2), 'utf-8');
+    return true;
+  } catch (err) {
+    console.error('Error saving servers file', err);
+    return false;
+  }
+}
 
 const app = express();
 app.use(express.json());
@@ -496,6 +586,76 @@ function formatNow(): string {
   return d.toTimeString().split(' ')[0];
 }
 
+interface ServerConsoleLog {
+  id: string;
+  timestamp: string;
+  level: 'INFO' | 'WARN' | 'ERROR' | 'CHAT' | 'COMMAND';
+  text: string;
+  source: 'server' | 'admin' | 'player';
+}
+
+const liveServerLogs: Record<string, ServerConsoleLog[]> = {};
+
+function addServerLog(serverId: string, entry: ServerConsoleLog): void {
+  if (!liveServerLogs[serverId]) {
+    liveServerLogs[serverId] = [];
+  }
+  liveServerLogs[serverId].push(entry);
+  if (liveServerLogs[serverId].length > 200) {
+    liveServerLogs[serverId] = liveServerLogs[serverId].slice(-200);
+  }
+}
+
+function getServerLogs(serverId: string, host = '', rconPort = 25575): ServerConsoleLog[] {
+  if (!liveServerLogs[serverId] || liveServerLogs[serverId].length === 0) {
+    const now = formatNow();
+    liveServerLogs[serverId] = [
+      {
+        id: 'init_1_' + Date.now(),
+        timestamp: now,
+        level: 'INFO',
+        text: `[RCON Console] Session active for ${host ? `${host}:${rconPort}` : serverId}`,
+        source: 'server',
+      },
+      {
+        id: 'init_2_' + Date.now(),
+        timestamp: now,
+        level: 'INFO',
+        text: '[Tip] Type /help to see available commands or use the autocomplete chips.',
+        source: 'server',
+      },
+    ];
+  }
+  return liveServerLogs[serverId];
+}
+
+function parsePlayerNames(text: string): string[] {
+  if (!text) return [];
+  const clean = text.replace(/§[0-9a-fk-or]/gi, '').trim();
+  const colonIdx = clean.lastIndexOf(':');
+  if (colonIdx === -1) return [];
+  const afterColon = clean.slice(colonIdx + 1).trim();
+  if (!afterColon) return [];
+  return afterColon
+    .split(',')
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0 && !n.includes(' '));
+}
+
+function parseWhitelistNames(text: string): string[] {
+  if (!text) return [];
+  const clean = text.replace(/§[0-9a-fk-or]/gi, '').trim();
+  if (clean.toLowerCase().includes('no whitelisted')) return [];
+  const colonIdx = clean.lastIndexOf(':');
+  if (colonIdx === -1) return [];
+  const afterColon = clean.slice(colonIdx + 1).trim();
+  if (!afterColon) return [];
+  return afterColon
+    .split(',')
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0);
+}
+
 function processSandboxCommand(serverId: string, command: string): { output: string; status: SandboxState } {
   let s = sandboxServers[serverId];
   if (!s) {
@@ -870,7 +1030,7 @@ app.post('/api/minecraft/ping', async (req, res) => {
   }
 });
 
-// Execute RCON Command (real TCP or sandbox)
+// Execute RCON Command (real TCP or sandbox) with console log history tracking
 app.post('/api/minecraft/rcon', async (req, res) => {
   const { host, port = 25575, password = '', command = '', isSandbox = false, serverId } = req.body;
 
@@ -878,11 +1038,25 @@ app.post('/api/minecraft/rcon', async (req, res) => {
     return res.status(400).json({ success: false, error: 'Command is required' });
   }
 
+  const sId = serverId || (isSandbox ? 'sandbox-smp' : `live_${host}_${port}`);
+  const now = formatNow();
+
+  // Log outgoing command
+  addServerLog(sId, {
+    id: 'cmd_' + Date.now(),
+    timestamp: now,
+    level: 'COMMAND',
+    text: command.startsWith('/') ? command : `/${command}`,
+    source: 'admin',
+  });
+
   if (isSandbox) {
     const { output } = processSandboxCommand(serverId || 'sandbox-smp', command);
+    const s = sandboxServers[serverId || 'sandbox-smp'] || sandboxServers['sandbox-smp'];
     return res.json({
       success: true,
       response: output,
+      logs: s.logs,
     });
   }
 
@@ -892,11 +1066,167 @@ app.post('/api/minecraft/rcon', async (req, res) => {
 
   try {
     const result = await executeRconCommand(host, Number(port), password, command);
-    res.json(result);
+    if (result.success && result.response) {
+      const lines = result.response.split('\n');
+      for (const line of lines) {
+        if (line.trim()) {
+          addServerLog(sId, {
+            id: 'resp_' + Math.random().toString(36).substring(2, 9),
+            timestamp: now,
+            level: 'INFO',
+            text: line.trim(),
+            source: 'server',
+          });
+        }
+      }
+    } else if (!result.success) {
+      addServerLog(sId, {
+        id: 'err_' + Date.now(),
+        timestamp: now,
+        level: 'ERROR',
+        text: `[Error] ${result.error || 'Command failed'}`,
+        source: 'server',
+      });
+    }
+
+    res.json({
+      ...result,
+      logs: getServerLogs(sId, host, Number(port)),
+    });
   } catch (err: any) {
-    res.json({ success: false, response: '', error: err.message || 'RCON execution failed' });
+    addServerLog(sId, {
+      id: 'err_' + Date.now(),
+      timestamp: now,
+      level: 'ERROR',
+      text: `[Error] ${err.message || 'RCON execution failed'}`,
+      source: 'server',
+    });
+    res.json({
+      success: false,
+      response: '',
+      error: err.message || 'RCON execution failed',
+      logs: getServerLogs(sId, host, Number(port)),
+    });
   }
 });
+
+// Live Server Synchronizer: queries players, whitelist, and console logs
+app.post('/api/minecraft/live-sync', async (req, res) => {
+  const { serverId, host, port = 25565, rconPort = 25575, rconPassword = '', isSandbox = false } = req.body;
+  const sId = serverId || (isSandbox ? 'sandbox-smp' : `live_${host}_${rconPort}`);
+
+  const storedServers = getStoredServers();
+  const matchedServer = storedServers.find((s: any) => s.id === serverId || (host && s.host === host));
+  const worldSpawn = isSandbox
+    ? (serverId === 'sandbox-creative' ? { x: 400, y: 65, z: 120 } : { x: 140, y: 68, z: -200 })
+    : (matchedServer?.worldSpawn || null);
+
+  if (isSandbox) {
+    const s = sandboxServers[serverId || 'sandbox-smp'] || sandboxServers['sandbox-smp'];
+    return res.json({
+      players: s.players,
+      whitelist: s.whitelist,
+      whitelistEnabled: s.whitelistEnabled,
+      logs: s.logs,
+      online: s.online,
+      worldSpawn,
+    });
+  }
+
+  // Live Server Synchronization
+  let players: any[] = [];
+  let whitelist: string[] = [];
+  let whitelistEnabled = true;
+
+  // 1. If RCON is configured, query live server data
+  let liveTps: number | null = null;
+  let liveTimeTicks: number | null = null;
+  let liveTimeOfDay: string | null = null;
+
+  if (host && rconPassword) {
+    try {
+      // Query player names
+      const listRes = await executeRconCommand(host, Number(rconPort), rconPassword, '/list', 3000);
+      if (listRes.success && listRes.response) {
+        const names = parsePlayerNames(listRes.response);
+        // Live server players without placeholder vitals
+        players = names.map((name) => ({
+          uuid: 'uuid_' + name.toLowerCase(),
+          username: name,
+          joinedAt: 'Online',
+        }));
+      }
+
+      // Query whitelist
+      const wlRes = await executeRconCommand(host, Number(rconPort), rconPassword, '/whitelist list', 3000);
+      if (wlRes.success && wlRes.response) {
+        whitelist = parseWhitelistNames(wlRes.response);
+        whitelistEnabled = !wlRes.response.toLowerCase().includes('whitelist is off');
+      }
+
+      // Query live TPS (/tps supported on Paper/Spigot/Purpur)
+      const tpsRes = await executeRconCommand(host, Number(rconPort), rconPassword, '/tps', 3000);
+      if (tpsRes.success && tpsRes.response) {
+        const cleanTps = tpsRes.response.replace(/§[0-9a-fk-or]/gi, '');
+        // Match numbers like 19.98 or 20.0
+        const match = cleanTps.match(/([\d\.]+)/);
+        if (match) {
+          const val = parseFloat(match[1]);
+          if (!isNaN(val)) {
+            liveTps = Math.min(20, Math.max(0, val));
+          }
+        }
+      }
+
+      // Query live world daytime ticks
+      const timeRes = await executeRconCommand(host, Number(rconPort), rconPassword, '/time query daytime', 3000);
+      if (timeRes.success && timeRes.response) {
+        const cleanTime = timeRes.response.replace(/§[0-9a-fk-or]/gi, '');
+        const match = cleanTime.match(/is\s+(\d+)/i);
+        if (match) {
+          const ticks = parseInt(match[1], 10);
+          if (!isNaN(ticks)) {
+            liveTimeTicks = ticks;
+            if (ticks < 1000) liveTimeOfDay = 'day';
+            else if (ticks < 6000) liveTimeOfDay = 'day';
+            else if (ticks < 12000) liveTimeOfDay = 'noon';
+            else if (ticks < 13000) liveTimeOfDay = 'sunset';
+            else if (ticks < 18000) liveTimeOfDay = 'night';
+            else liveTimeOfDay = 'midnight';
+          }
+        }
+      }
+    } catch (err) {
+      console.error('Error during live-sync RCON queries', err);
+    }
+  }
+
+  // 2. Fallback to Server List Ping sample if players empty
+  if (players.length === 0 && host) {
+    try {
+      const pingRes = await pingMinecraftServer(host, Number(port), 3000);
+      if (pingRes.online && Array.isArray(pingRes.samplePlayers) && pingRes.samplePlayers.length > 0) {
+        players = pingRes.samplePlayers.map((sp: any) => ({
+          uuid: sp.id || 'uuid_' + sp.name.toLowerCase(),
+          username: sp.name,
+          joinedAt: 'Online',
+        }));
+      }
+    } catch (_) {}
+  }
+
+  res.json({
+    players,
+    whitelist,
+    whitelistEnabled,
+    logs: getServerLogs(sId, host, Number(rconPort)),
+    worldSpawn,
+    tps: liveTps,
+    timeTicks: liveTimeTicks,
+    timeOfDay: liveTimeOfDay,
+  });
+});
+
 
 // Fetch live Sandbox detailed state (players, logs, stats, whitelist)
 app.get('/api/minecraft/sandbox/state', (req, res) => {
@@ -915,6 +1245,22 @@ app.post('/api/minecraft/sandbox/command', (req, res) => {
   res.json(result);
 });
 
+// Fetch persistent saved servers
+app.get('/api/minecraft/servers', (_req, res) => {
+  const servers = getStoredServers();
+  res.json({ success: true, servers });
+});
+
+// Save persistent servers
+app.post('/api/minecraft/servers', (req, res) => {
+  const { servers } = req.body;
+  if (!Array.isArray(servers)) {
+    return res.status(400).json({ success: false, error: 'servers must be an array' });
+  }
+  const success = saveStoredServers(servers);
+  res.json({ success, servers });
+});
+
 // ==========================================
 // STATIC ASSETS / VITE DEV INTEGRATION
 // ==========================================
@@ -923,7 +1269,10 @@ async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

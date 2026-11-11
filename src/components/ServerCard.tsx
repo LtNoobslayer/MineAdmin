@@ -111,20 +111,20 @@ export const ServerCard: React.FC<ServerCardProps> = ({
           <div>
             <span className="text-[11px] text-slate-400 block">Players</span>
             <span className="font-semibold text-slate-200 tabular-nums">
-              {isOnline ? `${status?.playersOnline ?? 0} / ${status?.playersMax ?? 20}` : '0 / 0'}
+              {isOnline ? `${status?.playersOnline ?? 0} / ${status?.playersMax ?? 0}` : '0 / 0'}
             </span>
           </div>
           <div>
             <span className="text-[11px] text-slate-400 block">Latency</span>
             <span className="font-semibold text-slate-200 tabular-nums flex items-center gap-1">
               <Wifi className="w-3 h-3 text-emerald-400" />
-              {isOnline ? `${status?.pingMs ?? 0}ms` : '--'}
+              {isOnline && status?.pingMs !== undefined ? `${status.pingMs}ms` : '--'}
             </span>
           </div>
           <div>
             <span className="text-[11px] text-slate-400 block">Version</span>
             <span className="font-semibold text-slate-200 truncate block">
-              {status?.version || 'Java'}
+              {status?.version || (isOnline ? 'Java' : 'Offline')}
             </span>
           </div>
         </div>

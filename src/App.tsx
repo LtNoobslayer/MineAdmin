@@ -12,7 +12,7 @@ import {
   HelpCircle,
 } from 'lucide-react';
 import { MinecraftServer, ConnectedPlayer, DestructiveCommandCheck } from './types/minecraft';
-import { loadServers, saveServers } from './utils/storage';
+import { loadServers, saveServers, syncServersToBackend, fetchServersFromBackend } from './utils/storage';
 import { checkDestructiveCommand } from './utils/destructiveGuard';
 
 import { Navbar } from './components/Navbar';
@@ -44,10 +44,21 @@ export default function App() {
   const [refreshingServers, setRefreshingServers] = useState<Record<string, boolean>>({});
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
-  // Load servers on mount
+  // Load servers on mount: instant local cache + background backend sync
   useEffect(() => {
     const loaded = loadServers();
     setServers(loaded);
+
+    // Sync with persistent backend storage
+    fetchServersFromBackend().then((remoteServers) => {
+      if (remoteServers && remoteServers.length > 0) {
+        setServers(remoteServers);
+        saveServers(remoteServers);
+      } else if (loaded && loaded.length > 0) {
+        // If backend is fresh, seed backend with local servers
+        syncServersToBackend(loaded);
+      }
+    });
   }, []);
 
   const showFeedback = (msg: string) => {
@@ -55,7 +66,7 @@ export default function App() {
     setTimeout(() => setActionFeedback(null), 3000);
   };
 
-  // Ping a server
+  // Ping a server (using functional state to prevent stale closure overwrites)
   const handlePingServer = async (server: MinecraftServer) => {
     setRefreshingServers((prev) => ({ ...prev, [server.id]: true }));
     try {
@@ -72,22 +83,25 @@ export default function App() {
 
       if (res.ok) {
         const data = await res.json();
-        const updatedServers = servers.map((s) => {
-          if (s.id === server.id) {
-            return {
-              ...s,
-              cachedStatus: {
-                ...s.cachedStatus,
-                ...data,
-              },
-              lastChecked: new Date().toISOString(),
-            };
-          }
-          return s;
-        });
+        setServers((prevServers) => {
+          const updatedServers = prevServers.map((s) => {
+            if (s.id === server.id) {
+              return {
+                ...s,
+                cachedStatus: {
+                  ...s.cachedStatus,
+                  ...data,
+                },
+                lastChecked: new Date().toISOString(),
+              };
+            }
+            return s;
+          });
 
-        setServers(updatedServers);
-        saveServers(updatedServers);
+          saveServers(updatedServers);
+          syncServersToBackend(updatedServers);
+          return updatedServers;
+        });
 
         if (selectedServer?.id === server.id) {
           setSelectedServer((prev) => (prev ? { ...prev, cachedStatus: data } : null));
@@ -161,15 +175,16 @@ export default function App() {
 
   // Save / Update Server
   const handleSaveServer = (server: MinecraftServer) => {
-    const exists = servers.some((s) => s.id === server.id);
-    let updated: MinecraftServer[];
-    if (exists) {
-      updated = servers.map((s) => (s.id === server.id ? server : s));
-    } else {
-      updated = [...servers, server];
-    }
-    setServers(updated);
-    saveServers(updated);
+    setServers((prevServers) => {
+      const exists = prevServers.some((s) => s.id === server.id);
+      const updated = exists
+        ? prevServers.map((s) => (s.id === server.id ? server : s))
+        : [...prevServers, server];
+      saveServers(updated);
+      syncServersToBackend(updated);
+      return updated;
+    });
+
     if (selectedServer?.id === server.id) {
       setSelectedServer(server);
     }
@@ -178,9 +193,13 @@ export default function App() {
   };
 
   const handleDeleteServer = (serverId: string) => {
-    const updated = servers.filter((s) => s.id !== serverId);
-    setServers(updated);
-    saveServers(updated);
+    setServers((prevServers) => {
+      const updated = prevServers.filter((s) => s.id !== serverId);
+      saveServers(updated);
+      syncServersToBackend(updated);
+      return updated;
+    });
+
     if (selectedServer?.id === serverId) {
       setSelectedServer(null);
     }
@@ -247,6 +266,7 @@ export default function App() {
             onSelectPlayer={(p) => setSelectedPlayer(p)}
             onOpenBroadcast={() => setIsBroadcastOpen(true)}
             onRefresh={() => handlePingServer(selectedServer)}
+            onUpdateServer={handleSaveServer}
             isRefreshing={refreshingServers[selectedServer.id]}
           />
         ) : (
@@ -366,6 +386,7 @@ export default function App() {
       {selectedPlayer && (
         <PlayerActionModal
           player={selectedPlayer}
+          worldSpawn={selectedServer?.worldSpawn || selectedServer?.cachedStatus?.worldSpawn}
           onClose={() => setSelectedPlayer(null)}
           onExecuteCommand={(cmd) => {
             handleTriggerDestructiveCommand(cmd);

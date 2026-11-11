@@ -23,6 +23,9 @@ import {
   UserPlus,
   Play,
   RotateCcw,
+  Server as ServerIcon,
+  MapPin,
+  Edit2,
 } from 'lucide-react';
 import {
   MinecraftServer,
@@ -33,6 +36,7 @@ import {
 } from '../types/minecraft';
 import { MinecraftFormattedText } from '../utils/minecraftColors';
 import { getCommandSuggestions } from '../utils/commandAutocomplete';
+import { checkDestructiveCommand } from '../utils/destructiveGuard';
 
 interface ServerDetailViewProps {
   server: MinecraftServer;
@@ -42,6 +46,7 @@ interface ServerDetailViewProps {
   onSelectPlayer: (player: ConnectedPlayer) => void;
   onOpenBroadcast: () => void;
   onRefresh: () => void;
+  onUpdateServer?: (updatedServer: MinecraftServer) => void;
   isRefreshing?: boolean;
 }
 
@@ -53,6 +58,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   onSelectPlayer,
   onOpenBroadcast,
   onRefresh,
+  onUpdateServer,
   isRefreshing,
 }) => {
   const [activeTab, setActiveTab] = useState(defaultTab);
@@ -68,50 +74,127 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   // Terminal log filter & state
   const [logFilter, setLogFilter] = useState<'ALL' | 'INFO' | 'WARN' | 'ERROR' | 'CHAT'>('ALL');
   const [isAutoScroll, setIsAutoScroll] = useState(true);
+  const [isSyncingLive, setIsSyncingLive] = useState(false);
   const consoleBottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Live state from Sandbox or ping
+  // Live state for connected players, console logs, whitelist, world spawn, TPS, and time
   const [sandboxData, setSandboxData] = useState<{
     players: ConnectedPlayer[];
     logs: ConsoleLogEntry[];
     whitelist: string[];
     whitelistEnabled: boolean;
+    worldSpawn?: { x: number; y: number; z: number } | null;
+    tps?: number | null;
+    timeTicks?: number | null;
+    timeOfDay?: string | null;
   }>({
     players: [],
     logs: [],
     whitelist: [],
     whitelistEnabled: true,
+    worldSpawn: server.worldSpawn || server.cachedStatus?.worldSpawn || null,
+    tps: server.cachedStatus?.tps || null,
+    timeTicks: server.cachedStatus?.timeTicks || null,
+    timeOfDay: server.cachedStatus?.timeOfDay || null,
   });
 
   const [copiedLogId, setCopiedLogId] = useState<string | null>(null);
   const [newWhitelistPlayer, setNewWhitelistPlayer] = useState('');
 
-  // Fetch live state if sandbox or periodically
+  // Editable World Spawn State
+  const [isEditingSpawn, setIsEditingSpawn] = useState(false);
+  const [spawnX, setSpawnX] = useState('');
+  const [spawnY, setSpawnY] = useState('');
+  const [spawnZ, setSpawnZ] = useState('');
+  const [alsoSendSetWorldSpawn, setAlsoSendSetWorldSpawn] = useState(false);
+  const [spawnSavedNotice, setSpawnSavedNotice] = useState(false);
+
+  // Fetch live state for BOTH sandbox and live servers
   const fetchServerDetails = async () => {
-    if (server.isSandbox) {
-      try {
-        const res = await fetch(`/api/minecraft/sandbox/state?serverId=${server.id}`);
-        if (res.ok) {
-          const data = await res.json();
-          setSandboxData({
-            players: data.players || [],
-            logs: data.logs || [],
-            whitelist: data.whitelist || [],
-            whitelistEnabled: data.whitelistEnabled ?? true,
-          });
-        }
-      } catch (err) {
-        console.error('Failed to poll sandbox', err);
+    try {
+      setIsSyncingLive(true);
+      const res = await fetch('/api/minecraft/live-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          serverId: server.id,
+          host: server.host,
+          port: server.port,
+          rconPort: server.rconPort,
+          rconPassword: server.rconPassword,
+          isSandbox: server.isSandbox,
+        }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setSandboxData((prev) => ({
+          players: Array.isArray(data.players) ? data.players : prev.players,
+          whitelist: Array.isArray(data.whitelist) ? data.whitelist : prev.whitelist,
+          whitelistEnabled: data.whitelistEnabled !== undefined ? data.whitelistEnabled : prev.whitelistEnabled,
+          logs: Array.isArray(data.logs) && data.logs.length > 0 ? data.logs : prev.logs,
+          worldSpawn: data.worldSpawn !== undefined ? data.worldSpawn : prev.worldSpawn,
+          tps: data.tps !== undefined ? data.tps : prev.tps,
+          timeTicks: data.timeTicks !== undefined ? data.timeTicks : prev.timeTicks,
+          timeOfDay: data.timeOfDay !== undefined ? data.timeOfDay : prev.timeOfDay,
+        }));
       }
+    } catch (err) {
+      console.error('Failed to sync live server details', err);
+    } finally {
+      setIsSyncingLive(false);
     }
   };
 
   useEffect(() => {
     fetchServerDetails();
-    const interval = setInterval(fetchServerDetails, 3500);
+    const interval = setInterval(fetchServerDetails, 4000);
     return () => clearInterval(interval);
-  }, [server.id, server.isSandbox]);
+  }, [server.id, server.isSandbox, server.host, server.rconPort]);
+
+  // Execute command and immediately append command & response to the active console logs
+  const executeAndLog = async (cmd: string) => {
+    const cleanCmd = cmd.trim();
+    if (!cleanCmd) return;
+    const now = new Date().toTimeString().split(' ')[0];
+
+    // Optimistically show sent command in terminal
+    setSandboxData((prev) => ({
+      ...prev,
+      logs: [
+        ...prev.logs,
+        {
+          id: 'local_cmd_' + Date.now(),
+          timestamp: now,
+          level: 'COMMAND',
+          text: cleanCmd.startsWith('/') ? cleanCmd : `/${cleanCmd}`,
+          source: 'admin',
+        },
+      ],
+    }));
+
+    const response = await onExecuteCommand(cleanCmd);
+    if (response) {
+      const lines = String(response).split('\n');
+      setSandboxData((prev) => ({
+        ...prev,
+        logs: [
+          ...prev.logs,
+          ...lines.filter(Boolean).map((line) => ({
+            id: 'local_resp_' + Math.random().toString(36).substring(2, 9),
+            timestamp: new Date().toTimeString().split(' ')[0],
+            level: 'INFO' as const,
+            text: line,
+            source: 'server' as const,
+          })),
+        ],
+      }));
+    }
+
+    // Refresh state shortly after command runs
+    setTimeout(fetchServerDetails, 600);
+  };
 
   // Auto-scroll terminal
   useEffect(() => {
@@ -131,7 +214,12 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     if (!finalCmd) return;
 
     // Check if it's destructive first
-    onTriggerDestructiveCommand(finalCmd);
+    const check = checkDestructiveCommand(finalCmd);
+    if (check.isDestructive) {
+      onTriggerDestructiveCommand(finalCmd);
+    } else {
+      executeAndLog(finalCmd);
+    }
 
     // Update command history
     setLocalHistory((prev) => [...prev.filter((c) => c !== finalCmd), finalCmd]);
@@ -187,6 +275,74 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
   const status = server.cachedStatus;
   const isOnline = status?.online ?? false;
+  const effectiveWorldSpawn = sandboxData.worldSpawn ?? server.worldSpawn ?? status?.worldSpawn ?? null;
+  const effectiveTps = sandboxData.tps ?? status?.tps ?? null;
+  const effectiveTimeTicks = sandboxData.timeTicks ?? status?.timeTicks ?? null;
+  const effectiveTimeOfDay = sandboxData.timeOfDay ?? status?.timeOfDay ?? null;
+
+  const startEditSpawn = () => {
+    if (effectiveWorldSpawn) {
+      setSpawnX(String(effectiveWorldSpawn.x));
+      setSpawnY(String(effectiveWorldSpawn.y));
+      setSpawnZ(String(effectiveWorldSpawn.z));
+    } else {
+      setSpawnX('');
+      setSpawnY('');
+      setSpawnZ('');
+    }
+    setIsEditingSpawn(true);
+  };
+
+  const saveSpawnPoint = () => {
+    let newSpawn: { x: number; y: number; z: number } | null = null;
+    if (
+      spawnX.trim() !== '' &&
+      spawnY.trim() !== '' &&
+      spawnZ.trim() !== '' &&
+      !isNaN(Number(spawnX)) &&
+      !isNaN(Number(spawnY)) &&
+      !isNaN(Number(spawnZ))
+    ) {
+      newSpawn = {
+        x: Math.round(Number(spawnX)),
+        y: Math.round(Number(spawnY)),
+        z: Math.round(Number(spawnZ)),
+      };
+    }
+
+    setSandboxData((prev) => ({ ...prev, worldSpawn: newSpawn }));
+    if (onUpdateServer) {
+      onUpdateServer({
+        ...server,
+        worldSpawn: newSpawn,
+        cachedStatus: {
+          ...server.cachedStatus,
+          worldSpawn: newSpawn,
+        } as any,
+      });
+    }
+
+    if (alsoSendSetWorldSpawn && newSpawn) {
+      onExecuteCommand(`/setworldspawn ${newSpawn.x} ${newSpawn.y} ${newSpawn.z}`);
+    }
+
+    setIsEditingSpawn(false);
+    setSpawnSavedNotice(true);
+    setTimeout(() => setSpawnSavedNotice(false), 3000);
+  };
+
+  const clearSpawnPoint = () => {
+    setSandboxData((prev) => ({ ...prev, worldSpawn: null }));
+    if (onUpdateServer) {
+      onUpdateServer({
+        ...server,
+        worldSpawn: null,
+      });
+    }
+    setIsEditingSpawn(false);
+    setSpawnSavedNotice(true);
+    setTimeout(() => setSpawnSavedNotice(false), 3000);
+  };
 
   // Filter logs
   const filteredLogs = sandboxData.logs.filter((log) => {
@@ -226,21 +382,23 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               <div>
                 <span className="text-slate-500 block text-[10px]">PLAYERS</span>
                 <span className="text-slate-200 font-bold tabular-nums">
-                  {isOnline ? `${sandboxData.players.length || status?.playersOnline || 0} / ${status?.playersMax || 50}` : '0 / 0'}
+                  {isOnline ? `${sandboxData.players.length || status?.playersOnline || 0} / ${status?.playersMax ?? 0}` : '0 / 0'}
                 </span>
               </div>
               <div className="w-px h-6 bg-slate-800" />
               <div>
-                <span className="text-slate-500 block text-[10px]">TPS</span>
-                <span className="text-emerald-400 font-bold tabular-nums">
-                  {status?.tps ? status.tps.toFixed(2) : '19.98'}
+                <span className="text-slate-500 block text-[10px]">
+                  {effectiveTps !== null && effectiveTps !== undefined ? 'TPS' : 'VERSION'}
+                </span>
+                <span className="text-emerald-400 font-bold tabular-nums truncate max-w-[90px] block">
+                  {effectiveTps !== null && effectiveTps !== undefined ? effectiveTps.toFixed(2) : (status?.version || 'Paper')}
                 </span>
               </div>
               <div className="w-px h-6 bg-slate-800" />
               <div>
                 <span className="text-slate-500 block text-[10px]">LATENCY</span>
                 <span className="text-cyan-400 font-bold tabular-nums">
-                  {status?.pingMs || 18}ms
+                  {status?.pingMs !== undefined ? `${status.pingMs}ms` : '--'}
                 </span>
               </div>
             </div>
@@ -317,57 +475,125 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               </div>
             </div>
 
-            {/* Performance KPI Grid */}
+            {/* Performance KPI Grid - Real Live Values Only */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {/* Card 1: Live TPS or Server Software */}
+              {effectiveTps !== null && effectiveTps !== undefined ? (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                  <div className="flex items-center justify-between text-slate-400 mb-1">
+                    <span className="text-xs font-medium">Ticks Per Second</span>
+                    <Activity className="w-4 h-4 text-emerald-400" />
+                  </div>
+                  <div className="text-2xl font-bold font-mono text-emerald-400 tabular-nums">
+                    {effectiveTps.toFixed(2)}
+                  </div>
+                  <span className="text-[11px] text-slate-500">Live tick rate (Target: 20.00 TPS)</span>
+                </div>
+              ) : (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                  <div className="flex items-center justify-between text-slate-400 mb-1">
+                    <span className="text-xs font-medium">Server Software</span>
+                    <ServerIcon className="w-4 h-4 text-emerald-400" />
+                  </div>
+                  <div className="text-xl sm:text-2xl font-bold font-mono text-white truncate">
+                    {status?.version || 'Paper / Java'}
+                  </div>
+                  <span className="text-[11px] text-slate-500">
+                    {status?.protocol ? `Protocol version ${status.protocol}` : 'Standard TCP Handshake'}
+                  </span>
+                </div>
+              )}
+
+              {/* Card 2: Network Latency */}
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
                 <div className="flex items-center justify-between text-slate-400 mb-1">
-                  <span className="text-xs font-medium">Ticks Per Second</span>
-                  <Activity className="w-4 h-4 text-emerald-400" />
+                  <span className="text-xs font-medium">Network Latency</span>
+                  <Wifi className="w-4 h-4 text-cyan-400" />
                 </div>
-                <div className="text-2xl font-bold font-mono text-emerald-400 tabular-nums">
-                  {status?.tps ? status.tps.toFixed(2) : '19.98'}
+                <div className="text-2xl font-bold font-mono text-cyan-400 tabular-nums">
+                  {status?.pingMs !== undefined ? `${status.pingMs}ms` : '--'}
                 </div>
-                <span className="text-[11px] text-slate-500">Target: 20.00 TPS (100% tick rate)</span>
+                <span className="text-[11px] text-slate-500">Measured TCP handshake ping</span>
               </div>
 
+              {/* Card 3: Connected Players */}
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
                 <div className="flex items-center justify-between text-slate-400 mb-1">
-                  <span className="text-xs font-medium">Memory Allocation</span>
-                  <HardDrive className="w-4 h-4 text-cyan-400" />
+                  <span className="text-xs font-medium">Online Player Load</span>
+                  <Users className="w-4 h-4 text-purple-400" />
                 </div>
                 <div className="text-2xl font-bold font-mono text-slate-200 tabular-nums">
-                  {Math.round((status?.memoryUsedMb || 3420) / 1024)}GB <span className="text-sm text-slate-400">/ 8GB</span>
+                  {sandboxData.players.length || status?.playersOnline || 0}
+                  <span className="text-sm text-slate-500 ml-1">/ {status?.playersMax ?? 0}</span>
                 </div>
-                {/* Progress bar */}
                 <div className="w-full bg-slate-950 h-1.5 rounded-full mt-2 overflow-hidden">
                   <div
-                    className="bg-cyan-500 h-full rounded-full transition-all"
-                    style={{ width: `${Math.round(((status?.memoryUsedMb || 3420) / (status?.memoryMaxMb || 8192)) * 100)}%` }}
+                    className="bg-purple-500 h-full rounded-full transition-all"
+                    style={{
+                      width: `${Math.min(100, Math.round(((sandboxData.players.length || status?.playersOnline || 0) / (status?.playersMax || 1)) * 100))}%`,
+                    }}
                   />
                 </div>
               </div>
 
+              {/* Card 4: RCON Console Session */}
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
                 <div className="flex items-center justify-between text-slate-400 mb-1">
-                  <span className="text-xs font-medium">CPU Utilization</span>
-                  <Cpu className="w-4 h-4 text-purple-400" />
+                  <span className="text-xs font-medium">RCON Console</span>
+                  <Terminal className="w-4 h-4 text-amber-400" />
                 </div>
-                <div className="text-2xl font-bold font-mono text-slate-200 tabular-nums">
-                  {status?.cpuPercent || 14}%
+                <div className="text-xl sm:text-2xl font-bold font-mono text-amber-300 truncate">
+                  Port {server.rconPort}
                 </div>
-                <span className="text-[11px] text-slate-500">Process thread load</span>
+                <span className="text-[11px] text-slate-500">
+                  {sandboxData.logs.length} events in active stream
+                </span>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-slate-400 mb-1">
-                  <span className="text-xs font-medium">Uptime</span>
-                  <Clock className="w-4 h-4 text-amber-400" />
+              {/* Optional live telemetry - only rendered if actually reported */}
+              {status?.memoryUsedMb !== undefined && (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                  <div className="flex items-center justify-between text-slate-400 mb-1">
+                    <span className="text-xs font-medium">Memory Allocation</span>
+                    <HardDrive className="w-4 h-4 text-cyan-400" />
+                  </div>
+                  <div className="text-2xl font-bold font-mono text-slate-200 tabular-nums">
+                    {Math.round(status.memoryUsedMb / 1024)}GB <span className="text-sm text-slate-400">/ {Math.round((status.memoryMaxMb || 8192) / 1024)}GB</span>
+                  </div>
+                  <div className="w-full bg-slate-950 h-1.5 rounded-full mt-2 overflow-hidden">
+                    <div
+                      className="bg-cyan-500 h-full rounded-full transition-all"
+                      style={{ width: `${Math.round((status.memoryUsedMb / (status.memoryMaxMb || 8192)) * 100)}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="text-2xl font-bold font-mono text-slate-200 truncate">
-                  {status?.uptime || '4d 18h'}
+              )}
+
+              {status?.cpuPercent !== undefined && (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                  <div className="flex items-center justify-between text-slate-400 mb-1">
+                    <span className="text-xs font-medium">CPU Utilization</span>
+                    <Cpu className="w-4 h-4 text-purple-400" />
+                  </div>
+                  <div className="text-2xl font-bold font-mono text-slate-200 tabular-nums">
+                    {status.cpuPercent}%
+                  </div>
+                  <span className="text-[11px] text-slate-500">Reported thread load</span>
                 </div>
-                <span className="text-[11px] text-slate-500">Continuous runtime</span>
-              </div>
+              )}
+
+              {status?.uptime !== undefined && (
+                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                  <div className="flex items-center justify-between text-slate-400 mb-1">
+                    <span className="text-xs font-medium">Uptime</span>
+                    <Clock className="w-4 h-4 text-amber-400" />
+                  </div>
+                  <div className="text-2xl font-bold font-mono text-slate-200 truncate">
+                    {status.uptime}
+                  </div>
+                  <span className="text-[11px] text-slate-500">Continuous runtime</span>
+                </div>
+              )}
             </div>
 
             {/* World Conditions & Quick Control Strip */}
@@ -378,44 +604,207 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   <span>World State & Atmosphere</span>
                 </h3>
                 <div className="space-y-3">
+                  {/* Weather Condition */}
                   <div className="flex items-center justify-between p-3 bg-slate-950 rounded-xl text-xs">
-                    <span className="text-slate-400">Weather Condition</span>
-                    <div className="flex items-center gap-2">
-                      {status?.weather === 'thunder' ? (
-                        <span className="text-purple-400 font-semibold flex items-center gap-1">
-                          <CloudLightning className="w-4 h-4" /> Thunderstorm
-                        </span>
-                      ) : status?.weather === 'rain' ? (
-                        <span className="text-cyan-400 font-semibold flex items-center gap-1">
-                          <CloudRain className="w-4 h-4" /> Raining
-                        </span>
+                    <div>
+                      <span className="text-slate-400 block mb-0.5">Weather State</span>
+                      {status?.weather ? (
+                        <div className="flex items-center gap-1.5 mt-0.5">
+                          {status.weather === 'thunder' ? (
+                            <span className="text-purple-400 font-semibold flex items-center gap-1">
+                              <CloudLightning className="w-3.5 h-3.5" /> Thunderstorm
+                            </span>
+                          ) : status.weather === 'rain' ? (
+                            <span className="text-cyan-400 font-semibold flex items-center gap-1">
+                              <CloudRain className="w-3.5 h-3.5" /> Raining
+                            </span>
+                          ) : (
+                            <span className="text-amber-400 font-semibold flex items-center gap-1">
+                              <Sun className="w-3.5 h-3.5" /> Clear Skies
+                            </span>
+                          )}
+                        </div>
                       ) : (
-                        <span className="text-amber-400 font-semibold flex items-center gap-1">
-                          <Sun className="w-4 h-4" /> Clear Skies
-                        </span>
+                        <span className="text-slate-500 text-[11px]">Unpolled · Quick Actions Available</span>
                       )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => onExecuteCommand('/weather clear')}
-                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors ml-2"
+                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
+                        title="Set clear weather"
                       >
                         Set Clear
+                      </button>
+                      <button
+                        onClick={() => onExecuteCommand('/weather rain')}
+                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
+                        title="Set rain"
+                      >
+                        Rain
                       </button>
                     </div>
                   </div>
 
+                  {/* World Time - Real daytime ticks */}
                   <div className="flex items-center justify-between p-3 bg-slate-950 rounded-xl text-xs">
-                    <span className="text-slate-400">World Time</span>
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-200 font-mono font-semibold capitalize">
-                        {status?.timeOfDay || 'noon'} ({status?.timeTicks || 6000} ticks)
-                      </span>
+                    <div>
+                      <span className="text-slate-400 block mb-0.5">World Time</span>
+                      {effectiveTimeTicks !== null && effectiveTimeTicks !== undefined ? (
+                        <span className="text-slate-200 font-mono font-semibold capitalize block mt-0.5">
+                          {effectiveTimeOfDay || 'Daytime'} ({effectiveTimeTicks} ticks)
+                        </span>
+                      ) : (
+                        <span className="text-slate-500 text-[11px]">Unpolled · Quick Actions Available</span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => onExecuteCommand('/time set day')}
-                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors ml-2"
+                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                       >
                         Set Day
                       </button>
+                      <button
+                        onClick={() => onExecuteCommand('/time set night')}
+                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
+                      >
+                        Set Night
+                      </button>
                     </div>
+                  </div>
+
+                  {/* World Spawn Point - Fully Editable In-Place */}
+                  <div className="p-3 bg-slate-950 rounded-xl text-xs space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <MapPin className="w-4 h-4 text-cyan-400 shrink-0" />
+                        <div>
+                          <span className="text-slate-300 font-semibold block">World Spawn Point</span>
+                          <span className="text-[10px] text-slate-500">Destination for spawn warps & player respawns</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        {!isEditingSpawn && (
+                          <>
+                            {effectiveWorldSpawn && (
+                              <button
+                                onClick={() => onExecuteCommand(`/tp @a ${effectiveWorldSpawn.x} ${effectiveWorldSpawn.y} ${effectiveWorldSpawn.z}`)}
+                                className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
+                                title="Teleport all players to world spawn coordinates"
+                              >
+                                TP All
+                              </button>
+                            )}
+                            <button
+                              onClick={startEditSpawn}
+                              className="text-[11px] px-2.5 py-1 bg-cyan-950/50 hover:bg-cyan-900/60 border border-cyan-800/60 text-cyan-300 rounded-lg transition-colors flex items-center gap-1"
+                            >
+                              <Edit2 className="w-3 h-3" />
+                              <span>{effectiveWorldSpawn ? 'Edit Spawn' : 'Configure Spawn'}</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    {!isEditingSpawn ? (
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-900">
+                        {effectiveWorldSpawn ? (
+                          <div className="flex items-center gap-3 font-mono">
+                            <span className="text-cyan-300 font-semibold">
+                              X: {effectiveWorldSpawn.x} · Y: {effectiveWorldSpawn.y} · Z: {effectiveWorldSpawn.z}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-500 italic">
+                            Not configured. Tap "Configure Spawn" to set coordinates.
+                          </span>
+                        )}
+                        {spawnSavedNotice && (
+                          <span className="text-emerald-400 font-medium text-[11px] flex items-center gap-1 animate-fade-in">
+                            <Check className="w-3 h-3" /> Spawn updated!
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="pt-2 border-t border-slate-900 space-y-2.5 animate-fade-in">
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <label className="text-[10px] text-slate-400 block mb-0.5">X Coordinate</label>
+                            <input
+                              type="number"
+                              value={spawnX}
+                              onChange={(e) => setSpawnX(e.target.value)}
+                              placeholder="e.g. 100"
+                              className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-cyan-500"
+                              autoFocus
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] text-slate-400 block mb-0.5">Y Coordinate</label>
+                            <input
+                              type="number"
+                              value={spawnY}
+                              onChange={(e) => setSpawnY(e.target.value)}
+                              placeholder="e.g. 64"
+                              className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-cyan-500"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-[10px] text-slate-400 block mb-0.5">Z Coordinate</label>
+                            <input
+                              type="number"
+                              value={spawnZ}
+                              onChange={(e) => setSpawnZ(e.target.value)}
+                              placeholder="e.g. -200"
+                              className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-cyan-500"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            id="alsoSetWorldSpawn"
+                            checked={alsoSendSetWorldSpawn}
+                            onChange={(e) => setAlsoSendSetWorldSpawn(e.target.checked)}
+                            className="w-3.5 h-3.5 accent-cyan-500 rounded cursor-pointer"
+                          />
+                          <label htmlFor="alsoSetWorldSpawn" className="text-[11px] text-slate-400 cursor-pointer">
+                            Also execute <code className="text-cyan-300">/setworldspawn</code> over RCON
+                          </label>
+                        </div>
+
+                        <div className="flex items-center justify-end gap-2 pt-1">
+                          {effectiveWorldSpawn && (
+                            <button
+                              type="button"
+                              onClick={clearSpawnPoint}
+                              className="text-[11px] px-2.5 py-1 text-red-400 hover:text-red-300 hover:bg-red-950/40 rounded-lg transition-colors mr-auto"
+                            >
+                              Clear
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setIsEditingSpawn(false)}
+                            className="text-[11px] px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors"
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            onClick={saveSpawnPoint}
+                            className="text-[11px] px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-lg transition-colors flex items-center gap-1 shadow-sm active:scale-[0.98]"
+                          >
+                            <Check className="w-3 h-3" />
+                            <span>Save Spawn</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -494,6 +883,19 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
               <div className="flex items-center gap-2">
                 <button
+                  type="button"
+                  onClick={() => {
+                    executeAndLog('/list');
+                    fetchServerDetails();
+                  }}
+                  className="text-xs px-2.5 py-1 rounded-lg border bg-slate-800 border-slate-700 text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors"
+                  title="Query /list via RCON to test connection and log active players"
+                >
+                  <RefreshCw className={`w-3 h-3 ${isSyncingLive ? 'animate-spin text-emerald-400' : ''}`} />
+                  <span>Sync /list</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => setIsAutoScroll(!isAutoScroll)}
                   className={`text-xs px-2.5 py-1 rounded-lg border transition-colors ${
                     isAutoScroll
@@ -649,15 +1051,43 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   Tap any player to inspect coordinates, change gamemode, or moderate with safety prompts.
                 </p>
               </div>
-              <span className="text-xs font-mono font-semibold px-2.5 py-1 bg-slate-900 border border-slate-800 rounded-xl text-emerald-400">
-                {sandboxData.players.length} online
-              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    executeAndLog('/list');
+                    fetchServerDetails();
+                  }}
+                  className="py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-colors border border-slate-700"
+                  title="Query /list over RCON to refresh connected player list"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingLive ? 'animate-spin text-emerald-400' : ''}`} />
+                  <span>Sync /list</span>
+                </button>
+                <span className="text-xs font-mono font-semibold px-2.5 py-1 bg-slate-900 border border-slate-800 rounded-xl text-emerald-400 tabular-nums">
+                  {sandboxData.players.length} online
+                </span>
+              </div>
             </div>
 
             {sandboxData.players.length === 0 ? (
-              <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-8 text-center text-slate-400">
+              <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-8 text-center text-slate-400 space-y-3">
                 <Users className="w-8 h-8 mx-auto text-slate-600 mb-2" />
-                <p className="text-sm">No players currently connected to the server.</p>
+                <p className="text-sm font-semibold text-slate-300">No players currently listed.</p>
+                <p className="text-xs text-slate-500 max-w-sm mx-auto">
+                  If this is a live server, click below to query <code className="text-emerald-400">/list</code> via RCON or ensure RCON password is provided.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    executeAndLog('/list');
+                    fetchServerDetails();
+                  }}
+                  className="py-2 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold inline-flex items-center gap-2 transition-colors active:scale-[0.98]"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Sync Player List (/list)</span>
+                </button>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -694,19 +1124,33 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                         </div>
 
                         <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-                          <span className="capitalize">{player.gamemode}</span>
-                          <span>·</span>
-                          <span className="text-emerald-400 font-mono">{player.ping}ms</span>
+                          {player.gamemode && (
+                            <>
+                              <span className="capitalize">{player.gamemode}</span>
+                              <span>·</span>
+                            </>
+                          )}
+                          {player.ping !== undefined ? (
+                            <span className="text-emerald-400 font-mono">{player.ping}ms</span>
+                          ) : (
+                            <span className="text-emerald-400 font-medium">Online</span>
+                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="text-right">
-                      <span className="text-[11px] font-mono text-slate-400 block">
-                        {player.coordinates.x}, {player.coordinates.y}, {player.coordinates.z}
-                      </span>
+                      {player.coordinates ? (
+                        <span className="text-[11px] font-mono text-slate-200 block">
+                          {player.coordinates.x}, {player.coordinates.y}, {player.coordinates.z}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-mono text-emerald-400/90 block">
+                          Active Session
+                        </span>
+                      )}
                       <span className="text-[10px] text-slate-500 capitalize block mt-0.5">
-                        {player.dimension.replace('_', ' ')}
+                        {player.dimension ? player.dimension.replace('_', ' ') : 'Overworld'}
                       </span>
                     </div>
                   </div>
@@ -795,11 +1239,12 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => {
                       if (macro.destructive) {
                         onTriggerDestructiveCommand(macro.cmd);
                       } else {
-                        onExecuteCommand(macro.cmd);
+                        executeAndLog(macro.cmd);
                       }
                     }}
                     className={`w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] ${
@@ -821,6 +1266,28 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         {/* ========================================== */}
         {activeTab === 'whitelist' && (
           <div className="space-y-5 animate-fade-in max-w-2xl">
+            {/* Whitelist Header with Sync Action */}
+            <div className="flex items-center justify-between pb-2">
+              <div>
+                <h3 className="text-base font-bold text-white">Whitelist & Access Control</h3>
+                <p className="text-xs text-slate-400">
+                  Manage authorized player access or query live server whitelist.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  executeAndLog('/whitelist list');
+                  fetchServerDetails();
+                }}
+                className="py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-colors border border-slate-700"
+                title="Query /whitelist list over RCON"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingLive ? 'animate-spin text-emerald-400' : ''}`} />
+                <span>Sync Whitelist</span>
+              </button>
+            </div>
+
             {/* Whitelist Toggle */}
             <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex items-center justify-between">
               <div>
@@ -831,13 +1298,14 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               </div>
 
               <button
+                type="button"
                 onClick={() => {
                   const targetState = !sandboxData.whitelistEnabled;
                   const cmd = targetState ? '/whitelist on' : '/whitelist off';
                   if (!targetState) {
                     onTriggerDestructiveCommand(cmd);
                   } else {
-                    onExecuteCommand(cmd);
+                    executeAndLog(cmd);
                   }
                 }}
                 className={`py-2 px-4 rounded-xl text-xs font-semibold transition-colors ${
@@ -857,7 +1325,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 onSubmit={(e) => {
                   e.preventDefault();
                   if (!newWhitelistPlayer.trim()) return;
-                  onExecuteCommand(`/whitelist add ${newWhitelistPlayer.trim()}`);
+                  executeAndLog(`/whitelist add ${newWhitelistPlayer.trim()}`);
                   setNewWhitelistPlayer('');
                 }}
                 className="flex gap-2"
@@ -883,23 +1351,41 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 <span className="text-xs text-slate-400 font-semibold block mb-2">
                   Whitelisted Accounts ({sandboxData.whitelist.length})
                 </span>
-                <div className="flex flex-wrap gap-2">
-                  {sandboxData.whitelist.map((player, idx) => (
-                    <div
-                      key={idx}
-                      className="flex items-center gap-2 bg-slate-950 border border-slate-800 py-1.5 px-3 rounded-xl text-xs font-mono text-slate-200"
+                {sandboxData.whitelist.length === 0 ? (
+                  <div className="p-4 bg-slate-950/60 rounded-xl text-xs text-slate-500 text-center space-y-2">
+                    <p>No whitelisted accounts recorded yet.</p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        executeAndLog('/whitelist list');
+                        fetchServerDetails();
+                      }}
+                      className="py-1 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs inline-flex items-center gap-1.5"
                     >
-                      <span>{player}</span>
-                      <button
-                        onClick={() => onExecuteCommand(`/whitelist remove ${player}`)}
-                        className="text-slate-500 hover:text-red-400 transition-colors"
-                        title="Remove from whitelist"
+                      <RefreshCw className="w-3 h-3" />
+                      <span>Query /whitelist list over RCON</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {sandboxData.whitelist.map((player, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-center gap-2 bg-slate-950 border border-slate-800 py-1.5 px-3 rounded-xl text-xs font-mono text-slate-200"
                       >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                        <span>{player}</span>
+                        <button
+                          type="button"
+                          onClick={() => executeAndLog(`/whitelist remove ${player}`)}
+                          className="text-slate-500 hover:text-red-400 transition-colors"
+                          title="Remove from whitelist"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           </div>
