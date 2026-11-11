@@ -1,0 +1,248 @@
+import React, { useState, useEffect } from 'react';
+import { X, Server, Key, Wifi, CheckCircle2, AlertCircle } from 'lucide-react';
+import { MinecraftServer } from '../types/minecraft';
+
+interface ServerModalProps {
+  initialServer?: MinecraftServer | null;
+  onClose: () => void;
+  onSave: (server: MinecraftServer) => void;
+  onTestPing: (host: string, port: number, isSandbox: boolean) => Promise<any>;
+}
+
+export const ServerModal: React.FC<ServerModalProps> = ({
+  initialServer,
+  onClose,
+  onSave,
+  onTestPing,
+}) => {
+  const [name, setName] = useState(initialServer?.name || '');
+  const [host, setHost] = useState(initialServer?.host || '');
+  const [port, setPort] = useState(initialServer?.port ? String(initialServer.port) : '25565');
+  const [rconPort, setRconPort] = useState(initialServer?.rconPort ? String(initialServer.rconPort) : '25575');
+  const [rconPassword, setRconPassword] = useState(initialServer?.rconPassword || '');
+  const [isSandbox, setIsSandbox] = useState(initialServer?.isSandbox || false);
+  const [notes, setNotes] = useState(initialServer?.notes || '');
+
+  const [testingPing, setTestingPing] = useState(false);
+  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+
+  useEffect(() => {
+    if (initialServer) {
+      setName(initialServer.name);
+      setHost(initialServer.host);
+      setPort(String(initialServer.port));
+      setRconPort(String(initialServer.rconPort));
+      setRconPassword(initialServer.rconPassword || '');
+      setIsSandbox(initialServer.isSandbox);
+      setNotes(initialServer.notes || '');
+    }
+  }, [initialServer]);
+
+  const handleTest = async () => {
+    if (!host && !isSandbox) {
+      setTestResult({ success: false, message: 'Please enter a server host address first' });
+      return;
+    }
+    setTestingPing(true);
+    setTestResult(null);
+
+    try {
+      const res = await onTestPing(host, Number(port) || 25565, isSandbox);
+      if (res.online) {
+        setTestResult({
+          success: true,
+          message: `Online! Latency: ${res.pingMs}ms, Players: ${res.playersOnline}/${res.playersMax}`,
+        });
+      } else {
+        setTestResult({
+          success: false,
+          message: res.error || 'Server is offline or unreachable',
+        });
+      }
+    } catch (err: any) {
+      setTestResult({
+        success: false,
+        message: err.message || 'Failed to ping server',
+      });
+    } finally {
+      setTestingPing(false);
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+
+    const newServer: MinecraftServer = {
+      id: initialServer?.id || 'srv_' + Date.now(),
+      name: name.trim(),
+      host: host.trim() || 'localhost',
+      port: Number(port) || 25565,
+      rconPort: Number(rconPort) || 25575,
+      rconPassword: rconPassword || undefined,
+      isSandbox,
+      notes: notes.trim(),
+      cachedStatus: initialServer?.cachedStatus,
+    };
+
+    onSave(newServer);
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+      <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-2xl text-slate-100 max-h-[92vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+              <Server className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-white">
+                {initialServer ? 'Edit Minecraft Server' : 'Add Minecraft Server'}
+              </h3>
+              <p className="text-xs text-slate-400">Configure connection and RCON access</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            aria-label="Close"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {/* Server Name */}
+          <div>
+            <label className="text-xs font-semibold text-slate-300 block mb-1">Server Name *</label>
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. Survival SMP, Realm Hub"
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              required
+            />
+          </div>
+
+          {/* Sandbox Toggle */}
+          <div className="p-3 bg-slate-950/60 border border-slate-800 rounded-xl flex items-center justify-between">
+            <div>
+              <span className="text-xs font-semibold text-white block">Sandbox Mode</span>
+              <span className="text-[11px] text-slate-400 block">
+                Simulate active players, TPS, and events without live server ports
+              </span>
+            </div>
+            <input
+              type="checkbox"
+              checked={isSandbox}
+              onChange={(e) => setIsSandbox(e.target.checked)}
+              className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+            />
+          </div>
+
+          {!isSandbox && (
+            <>
+              {/* Host & Game Port */}
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2">
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">Server Host / IP *</label>
+                  <input
+                    type="text"
+                    value={host}
+                    onChange={(e) => setHost(e.target.value)}
+                    placeholder="play.example.com or 192.168.1.5"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500"
+                    required={!isSandbox}
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">Port</label>
+                  <input
+                    type="number"
+                    value={port}
+                    onChange={(e) => setPort(e.target.value)}
+                    placeholder="25565"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+
+              {/* RCON Credentials */}
+              <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-800/60">
+                <div className="col-span-1">
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">RCON Port</label>
+                  <input
+                    type="number"
+                    value={rconPort}
+                    onChange={(e) => setRconPort(e.target.value)}
+                    placeholder="25575"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="text-xs font-semibold text-slate-300 block mb-1">RCON Password</label>
+                  <input
+                    type="password"
+                    value={rconPassword}
+                    onChange={(e) => setRconPassword(e.target.value)}
+                    placeholder="Console RCON secret"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* Test Ping Action */}
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={handleTest}
+              disabled={testingPing}
+              className="w-full py-2 px-3 bg-slate-800 hover:bg-slate-700/80 border border-slate-700/70 rounded-xl text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+            >
+              <Wifi className={`w-3.5 h-3.5 ${testingPing ? 'animate-pulse text-emerald-400' : 'text-slate-400'}`} />
+              <span>{testingPing ? 'Testing Connection...' : 'Test Connection Ping'}</span>
+            </button>
+
+            {testResult && (
+              <div
+                className={`mt-2 p-2.5 rounded-xl border text-xs flex items-center gap-2 ${
+                  testResult.success
+                    ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-300'
+                    : 'bg-red-950/40 border-red-800/60 text-red-300'
+                }`}
+              >
+                {testResult.success ? (
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                )}
+                <span>{testResult.message}</span>
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 pt-3 border-t border-slate-800">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="flex-1 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl shadow-sm transition-all active:scale-[0.98]"
+            >
+              Save Server
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

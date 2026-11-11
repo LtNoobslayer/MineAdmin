@@ -1,0 +1,86 @@
+/**
+ * Minecraft Server Management Types
+ */
+
+export interface MinecraftServer {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  rconPort: number;
+  rconPassword?: string;
+  isSandbox: boolean;
+  notes?: string;
+  cachedStatus?: ServerStatus;
+  lastChecked?: string;
+}
+
+export interface ServerStatus {
+  online: boolean;
+  motd: string;
+  rawMotd?: any;
+  pingMs: number;
+  playersOnline: number;
+  playersMax: number;
+  version: string;
+  protocol?: number;
+  favicon?: string;
+  samplePlayers?: Array<{ name: string; id: string }>;
+  error?: string;
+  tps?: number;
+  memoryUsedMb?: number;
+  memoryMaxMb?: number;
+  cpuPercent?: number;
+  uptime?: string;
+  weather?: 'clear' | 'rain' | 'thunder';
+  timeOfDay?: 'day' | 'noon' | 'sunset' | 'night' | 'midnight';
+  timeTicks?: number;
+}
+
+export interface ConnectedPlayer {
+  uuid: string;
+  username: string;
+  ping: number;
+  gamemode: 'survival' | 'creative' | 'adventure' | 'spectator';
+  isOp: boolean;
+  dimension: 'overworld' | 'the_nether' | 'the_end';
+  coordinates: { x: number; y: number; z: number };
+  health: number; // 0 to 20
+  food: number;   // 0 to 20
+  joinedAt: string;
+  isMuted?: boolean;
+}
+
+export interface ConsoleLogEntry {
+  id: string;
+  timestamp: string;
+  level: 'INFO' | 'WARN' | 'ERROR' | 'CHAT' | 'COMMAND';
+  text: string;
+  source: 'server' | 'admin' | 'player';
+}
+
+export interface AdminMacro {
+  id: string;
+  label: string;
+  command: string;
+  category: 'management' | 'world' | 'broadcast' | 'moderation';
+  icon: string;
+  description: string;
+  isDestructive?: boolean;
+}
+
+export interface DestructiveCommandCheck {
+  isDestructive: boolean;
+  title: string;
+  warning: string;
+  impactLevel: 'CRITICAL' | 'HIGH';
+  targetEntity?: string;
+}
+
+export interface AutocompleteSuggestion {
+  text: string;
+  displayText: string;
+  description: string;
+  syntax?: string;
+  category?: 'command' | 'subcommand' | 'player' | 'argument';
+}

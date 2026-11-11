@@ -1,0 +1,6 @@
+{
+  "summary":  "Updated implementation plan to include a Destructive Command Safety Guard system that intercepts high-impact server commands (e.g. /stop, /op, /deop, /ban, /reload) with an interactive confirmation modal before execution.",
+  "updatedAt":  "2026-11-11T01:30:28.801169019Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

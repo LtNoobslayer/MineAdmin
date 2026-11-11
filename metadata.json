@@ -1,0 +1,6 @@
+{
+  "name": "MineAdmin Mobile",
+  "description": "Mobile-first Java Minecraft server manager with live status telemetry, player moderation, destructive command safety confirmations, and an RCON console featuring in-game slash autocomplete.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
