@@ -159,28 +159,39 @@ export function saveServers(servers: MinecraftServer[]): void {
 }
 
 export async function syncServersToBackend(servers: MinecraftServer[]): Promise<void> {
+  // If running in native Android or without a bridge server, persist 100% locally
+  if (typeof window !== 'undefined' && window.location.protocol === 'capacitor:') {
+    return;
+  }
   try {
-    await fetch('/api/minecraft/servers', {
+    const res = await fetch('/api/minecraft/servers', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ servers }),
     });
-  } catch (err) {
-    console.error('Failed to sync servers to backend', err);
+    if (!res.ok) {
+      // ignore
+    }
+  } catch {
+    // offline or client-only
   }
 }
 
 export async function fetchServersFromBackend(): Promise<MinecraftServer[] | null> {
+  if (typeof window !== 'undefined' && (window.location.protocol === 'capacitor:' || window.location.hostname === 'localhost')) {
+    return null;
+  }
   try {
     const res = await fetch('/api/minecraft/servers');
-    if (res.ok) {
+    const contentType = res.headers.get('content-type') || '';
+    if (res.ok && contentType.includes('application/json')) {
       const data = await res.json();
       if (Array.isArray(data.servers) && data.servers.length > 0) {
         return data.servers;
       }
     }
-  } catch (err) {
-    console.error('Failed to fetch servers from backend', err);
+  } catch {
+    // fallback to local storage
   }
   return null;
 }

@@ -39,6 +39,7 @@ import { MinecraftFormattedText } from '../utils/minecraftColors';
 import { getCommandSuggestions } from '../utils/commandAutocomplete';
 import { checkDestructiveCommand } from '../utils/destructiveGuard';
 import { decryptSecret, isEncryptedSecret } from '../utils/cryptoVault';
+import { safePostApi } from '../utils/apiClient';
 
 interface ServerDetailViewProps {
   server: MinecraftServer;
@@ -121,21 +122,16 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         effectivePassword = await decryptSecret(effectivePassword);
       }
 
-      const res = await fetch('/api/minecraft/live-sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          serverId: server.id,
-          host: server.host,
-          port: server.port,
-          rconPort: server.rconPort,
-          rconPassword: effectivePassword,
-          isSandbox: server.isSandbox,
-        }),
+      const data = await safePostApi<any>('/api/minecraft/live-sync', {
+        serverId: server.id,
+        host: server.host,
+        port: server.port,
+        rconPort: server.rconPort,
+        rconPassword: effectivePassword,
+        isSandbox: server.isSandbox,
       });
 
-      if (res.ok) {
-        const data = await res.json();
+      if (data && !data.error) {
         setSandboxData((prev) => ({
           players: Array.isArray(data.players) ? data.players : prev.players,
           whitelist: Array.isArray(data.whitelist) ? data.whitelist : prev.whitelist,
@@ -358,9 +354,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   });
 
   return (
-    <div className="w-full flex flex-col pb-20">
-      {/* Server Header Banner */}
-      <div className="bg-slate-900/90 border-b border-slate-800/80 px-4 sm:px-6 py-4">
+    <div className={`w-full flex flex-col ${activeTab === 'console' ? 'pb-2 md:pb-6' : 'pb-20'}`}>
+      {/* Server Header Banner - hidden on mobile when viewing console to maximize terminal viewport */}
+      <div className={`bg-slate-900/90 border-b border-slate-800/80 px-4 sm:px-6 py-3 sm:py-4 ${activeTab === 'console' ? 'hidden md:block' : ''}`}>
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div
@@ -438,8 +434,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       </div>
 
       {/* Mobile-Friendly Navigation Tabs */}
-      <div className="sticky top-[57px] z-30 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-4 sm:px-6">
-        <div className="max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto no-scrollbar py-2">
+      <div className="sticky top-0 z-30 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-2 sm:px-6">
+        <div className="max-w-7xl mx-auto flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2">
           {[
             { id: 'overview', label: 'Status & Metrics', icon: Activity },
             { id: 'console', label: 'RCON Console', icon: Terminal, count: sandboxData.logs.length },
@@ -477,7 +473,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       </div>
 
       {/* Main Content Area */}
-      <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-5">
+      <div className={`max-w-7xl mx-auto w-full px-2 sm:px-6 ${activeTab === 'console' ? 'pt-2' : 'pt-5'}`}>
         {/* ========================================== */}
         {/* TAB 1: OVERVIEW & STATUS TELEMETRY         */}
         {/* ========================================== */}
@@ -877,16 +873,16 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         {/* TAB 2: LIVE RCON CONSOLE & AUTOCOMPLETE    */}
         {/* ========================================== */}
         {activeTab === 'console' && (
-          <div className="space-y-3 animate-fade-in flex flex-col h-[75vh]">
+          <div className="space-y-2 animate-fade-in flex flex-col h-[calc(100dvh-135px)] sm:h-[calc(100dvh-160px)] md:h-[calc(100vh-210px)] max-h-[100dvh]">
             {/* Console Toolbar: Filters, Auto-scroll, Clear */}
-            <div className="flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 p-2 sm:p-3 rounded-2xl shrink-0">
+            <div className="flex items-center justify-between gap-1.5 bg-slate-900/90 border border-slate-800 p-2 sm:p-2.5 rounded-xl shrink-0">
               {/* Level Filter Buttons */}
-              <div className="flex items-center gap-1 overflow-x-auto">
+              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
                 {(['ALL', 'INFO', 'WARN', 'ERROR', 'CHAT'] as const).map((lvl) => (
                   <button
                     key={lvl}
                     onClick={() => setLogFilter(lvl)}
-                    className={`py-1 px-2.5 rounded-lg text-xs font-semibold transition-colors ${
+                    className={`py-1 px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors ${
                       logFilter === lvl
                         ? 'bg-slate-800 text-white shadow-sm border border-slate-700'
                         : 'text-slate-400 hover:text-white'
@@ -897,36 +893,36 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 ))}
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
                     executeAndLog('/list');
                     fetchServerDetails();
                   }}
-                  className="text-xs px-2.5 py-1 rounded-lg border bg-slate-800 border-slate-700 text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors"
+                  className="text-[11px] sm:text-xs px-2 py-1 rounded-lg border bg-slate-800 border-slate-700 text-slate-300 hover:text-white flex items-center gap-1 transition-colors"
                   title="Query /list via RCON to test connection and log active players"
                 >
                   <RefreshCw className={`w-3 h-3 ${isSyncingLive ? 'animate-spin text-emerald-400' : ''}`} />
-                  <span>Sync /list</span>
+                  <span className="hidden sm:inline">Sync</span> /list
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsAutoScroll(!isAutoScroll)}
-                  className={`text-xs px-2.5 py-1 rounded-lg border transition-colors ${
+                  className={`text-[11px] sm:text-xs px-2 py-1 rounded-lg border transition-colors ${
                     isAutoScroll
                       ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-300'
                       : 'bg-slate-800 border-slate-700 text-slate-400'
                   }`}
                   title="Toggle auto-scroll to latest log"
                 >
-                  Auto-scroll
+                  Scroll
                 </button>
               </div>
             </div>
 
             {/* Terminal Output Window */}
-            <div className="flex-1 bg-slate-950 border border-slate-800/90 rounded-2xl p-3 sm:p-4 font-mono text-xs overflow-y-auto space-y-1.5 shadow-inner">
+            <div className="flex-1 min-h-0 bg-slate-950 border border-slate-800/90 rounded-2xl p-3 sm:p-4 font-mono text-xs overflow-y-auto space-y-1.5 shadow-inner">
               {filteredLogs.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-slate-500 italic">
                   No log entries matching filter "{logFilter}"

@@ -15,6 +15,7 @@ import {
   Smartphone,
   Lock,
   Users,
+  Network,
 } from 'lucide-react';
 import { MinecraftServer, ConnectedPlayer, DestructiveCommandCheck } from './types/minecraft';
 import {
@@ -27,6 +28,7 @@ import {
 } from './utils/storage';
 import { checkDestructiveCommand } from './utils/destructiveGuard';
 import { decryptSecret, isEncryptedSecret } from './utils/cryptoVault';
+import { safePostApi } from './utils/apiClient';
 import { usePWAInstall } from './hooks/usePWAInstall';
 
 import { Navbar } from './components/Navbar';
@@ -38,6 +40,7 @@ import { ServerModal } from './components/ServerModal';
 import { BroadcastModal } from './components/BroadcastModal';
 import { AndroidInstallModal } from './components/AndroidInstallModal';
 import { VaultSecurityModal } from './components/VaultSecurityModal';
+import { GatewaySettingsModal } from './components/GatewaySettingsModal';
 
 export default function App() {
   const [servers, setServers] = useState<MinecraftServer[]>([]);
@@ -49,6 +52,7 @@ export default function App() {
   const { isInstallable, isInstalled, promptInstall } = usePWAInstall();
   const [isAndroidModalOpen, setIsAndroidModalOpen] = useState(false);
   const [isVaultModalOpen, setIsVaultModalOpen] = useState(false);
+  const [isGatewayModalOpen, setIsGatewayModalOpen] = useState(false);
 
   // Modals
   const [isAddServerOpen, setIsAddServerOpen] = useState(false);
@@ -88,23 +92,18 @@ export default function App() {
     setTimeout(() => setActionFeedback(null), 3000);
   };
 
-  // Ping a server (using functional state to prevent stale closure overwrites)
+  // Ping a server (using safePostApi for APK and Web safety)
   const handlePingServer = async (server: MinecraftServer) => {
     setRefreshingServers((prev) => ({ ...prev, [server.id]: true }));
     try {
-      const res = await fetch('/api/minecraft/ping', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          host: server.host,
-          port: server.port,
-          isSandbox: server.isSandbox,
-          serverId: server.id,
-        }),
+      const data = await safePostApi<any>('/api/minecraft/ping', {
+        host: server.host,
+        port: server.port,
+        isSandbox: server.isSandbox,
+        serverId: server.id,
       });
 
-      if (res.ok) {
-        const data = await res.json();
+      if (data && !data.error) {
         setServers((prevServers) => {
           const updatedServers = prevServers.map((s) => {
             if (s.id === server.id) {
@@ -138,12 +137,7 @@ export default function App() {
 
   // Test ping utility for modal
   const handleTestPing = async (host: string, port: number, isSandbox: boolean) => {
-    const res = await fetch('/api/minecraft/ping', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ host, port, isSandbox }),
-    });
-    return res.json();
+    return safePostApi<any>('/api/minecraft/ping', { host, port, isSandbox });
   };
 
   // Execute RCON Command
@@ -156,27 +150,20 @@ export default function App() {
         effectivePassword = await decryptSecret(effectivePassword);
       }
 
-      const res = await fetch('/api/minecraft/rcon', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          host: selectedServer.host,
-          port: selectedServer.rconPort,
-          password: effectivePassword,
-          command,
-          isSandbox: selectedServer.isSandbox,
-          serverId: selectedServer.id,
-        }),
+      const data = await safePostApi<any>('/api/minecraft/rcon', {
+        host: selectedServer.host,
+        port: selectedServer.rconPort,
+        password: effectivePassword,
+        command,
+        isSandbox: selectedServer.isSandbox,
+        serverId: selectedServer.id,
       });
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success) {
-          showFeedback(`Command executed: ${command}`);
-          return data.response;
-        } else {
-          showFeedback(`Error: ${data.error || 'Execution failed'}`);
-        }
+      if (data && data.success) {
+        showFeedback(`Command executed: ${command}`);
+        return data.response;
+      } else {
+        showFeedback(`Error: ${data?.error || 'Execution failed'}`);
       }
     } catch (err: any) {
       showFeedback(`Failed to reach server: ${err.message}`);
@@ -273,6 +260,7 @@ export default function App() {
         onOpenAddServer={() => setIsAddServerOpen(true)}
         onOpenAndroidModal={() => setIsAndroidModalOpen(true)}
         onOpenVaultModal={() => setIsVaultModalOpen(true)}
+        onOpenGatewayModal={() => setIsGatewayModalOpen(true)}
         isPWAInstalled={isInstalled}
       />
 
@@ -326,26 +314,32 @@ export default function App() {
               </div>
 
               <div
-                onClick={() => setIsAndroidModalOpen(true)}
+                onClick={() => (isInstalled ? setIsGatewayModalOpen(true) : setIsAndroidModalOpen(true))}
                 className="p-3 bg-slate-900/70 hover:bg-slate-900 border border-slate-800 hover:border-cyan-500/40 rounded-2xl flex items-center justify-between cursor-pointer transition-all group"
               >
                 <div className="flex items-center gap-2.5">
                   <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 group-hover:scale-105 transition-transform">
-                    <Smartphone className="w-4 h-4" />
+                    {isInstalled ? <Network className="w-4 h-4" /> : <Smartphone className="w-4 h-4" />}
                   </div>
                   <div>
                     <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <span>Android Standalone</span>
+                      <span>{isInstalled ? 'API Gateway' : 'Android Standalone'}</span>
                       {isInstalled && (
                         <span className="text-[10px] text-emerald-400 font-mono bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-800/60">
-                          Active
+                          Bridge Ready
                         </span>
                       )}
                     </h4>
-                    <p className="text-[11px] text-slate-400">{isInstalled ? 'Running on device' : 'Install to Home Screen'}</p>
+                    <p className="text-[11px] text-slate-400">
+                      {isInstalled ? 'Configure live RCON gateway endpoint' : 'Install to Home Screen'}
+                    </p>
                   </div>
                 </div>
-                <Download className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-400 transition-colors" />
+                {isInstalled ? (
+                  <Network className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-400 transition-colors" />
+                ) : (
+                  <Download className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-400 transition-colors" />
+                )}
               </div>
 
               <div className="p-3 bg-slate-900/70 border border-slate-800 rounded-2xl flex items-center gap-2.5">
@@ -586,10 +580,17 @@ export default function App() {
         />
       )}
 
+      {/* 7. Bridge Gateway Modal */}
+      {isGatewayModalOpen && (
+        <GatewaySettingsModal
+          onClose={() => setIsGatewayModalOpen(false)}
+        />
+      )}
+
       {/* Mobile Android Bottom Navigation Dock */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 border-t border-slate-800/90 backdrop-blur-lg px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-2xl"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 border-t border-slate-800/90 backdrop-blur-lg px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-2xl"
       >
         <button
           onClick={() => setSelectedServer(null)}
@@ -632,13 +633,23 @@ export default function App() {
           <span>Vault</span>
         </button>
 
-        <button
-          onClick={() => setIsAndroidModalOpen(true)}
-          className="flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-[10px] font-medium text-slate-400 hover:text-cyan-400 transition-colors"
-        >
-          <Smartphone className="w-4 h-4 text-cyan-400" />
-          <span>{isInstalled ? 'App' : 'Install'}</span>
-        </button>
+        {isInstalled ? (
+          <button
+            onClick={() => setIsGatewayModalOpen(true)}
+            className="flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-[10px] font-medium text-slate-400 hover:text-cyan-400 transition-colors"
+          >
+            <Network className="w-4 h-4 text-cyan-400" />
+            <span>Gateway</span>
+          </button>
+        ) : (
+          <button
+            onClick={() => setIsAndroidModalOpen(true)}
+            className="flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-[10px] font-medium text-slate-400 hover:text-cyan-400 transition-colors"
+          >
+            <Smartphone className="w-4 h-4 text-cyan-400" />
+            <span>Install</span>
+          </button>
+        )}
       </nav>
     </div>
   );

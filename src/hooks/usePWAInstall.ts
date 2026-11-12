@@ -26,15 +26,26 @@ export function usePWAInstall() {
       setPlatform('desktop');
     }
 
-    // Check if running in standalone mode (already installed on device)
+    // Check if running in native Android APK or standalone mode
+    const isCapacitor = Boolean(
+      (typeof window !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.()) ||
+      window.location.protocol === 'capacitor:' ||
+      (window.location.protocol === 'https:' && window.location.hostname === 'localhost')
+    );
+
     const isStandalone =
+      isCapacitor ||
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as any).standalone === true ||
       document.referrer.includes('android-app://');
 
     setIsInstalled(isStandalone);
+    if (isStandalone) {
+      setIsInstallable(false);
+    }
 
     const handleBeforeInstall = (e: Event) => {
+      if (isStandalone) return;
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
       setIsInstallable(true);
