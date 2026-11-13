@@ -1,71 +1,43 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
     <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0f172a" />
-      <stop offset="50%" stop-color="#090d10" />
-      <stop offset="100%" stop-color="#022c22" />
+      <stop offset="0%" stop-color="#111822" />
+      <stop offset="100%" stop-color="#090d10" />
     </linearGradient>
-    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#34d399" />
-      <stop offset="50%" stop-color="#10b981" />
-      <stop offset="100%" stop-color="#059669" />
-    </linearGradient>
-    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#1e293b" />
-      <stop offset="100%" stop-color="#0f172a" />
-    </linearGradient>
-    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-      <feGaussianBlur stdDeviation="16" result="blur" />
+    <filter id="emeraldGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
       <feComposite in="SourceGraphic" in2="blur" operator="over" />
     </filter>
   </defs>
 
-  <!-- Background Base -->
-  <rect width="512" height="512" rx="128" fill="url(#bgGrad)" />
-  <rect width="504" height="504" x="4" y="4" rx="124" fill="none" stroke="#10b981" stroke-width="6" stroke-opacity="0.4" />
+  <!-- Solid Dark Slate Base -->
+  <rect width="512" height="512" rx="112" fill="url(#bgGrad)" />
 
-  <!-- Pixel Grid Overlay Accent -->
-  <g opacity="0.12" stroke="#34d399" stroke-width="2">
-    <line x1="64" y1="64" x2="448" y2="64" />
-    <line x1="64" y1="128" x2="448" y2="128" />
-    <line x1="64" y1="192" x2="448" y2="192" />
-    <line x1="64" y1="256" x2="448" y2="256" />
-    <line x1="64" y1="320" x2="448" y2="320" />
-    <line x1="64" y1="384" x2="448" y2="384" />
-    <line x1="64" y1="448" x2="448" y2="448" />
+  <!-- Isometric Command Block Cube -->
+  <g transform="translate(256, 256)">
+    <!-- Top Face -->
+    <polygon points="0,-168 148,-84 0,0 -148,-84" fill="#2a2d3a" stroke="#10b981" stroke-width="5" stroke-linejoin="round" />
+    <!-- Top Inner Grid Plate -->
+    <polygon points="0,-132 96,-78 0,-24 -96,-78" fill="#1e2230" stroke="#34d399" stroke-width="3" stroke-opacity="0.7" />
+    <line x1="-48" y1="-105" x2="48" y2="-51" stroke="#34d399" stroke-width="2.5" stroke-opacity="0.55" />
+    <line x1="48" y1="-105" x2="-48" y2="-51" stroke="#34d399" stroke-width="2.5" stroke-opacity="0.55" />
 
-    <line x1="64" y1="64" x2="64" y2="448" />
-    <line x1="128" y1="64" x2="128" y2="448" />
-    <line x1="192" y1="64" x2="192" y2="448" />
-    <line x1="256" y1="64" x2="256" y2="448" />
-    <line x1="320" y1="64" x2="320" y2="448" />
-    <line x1="384" y1="64" x2="384" y2="448" />
-    <line x1="448" y1="64" x2="448" y2="448" />
+    <!-- Left Face (Terminal Screen Face) -->
+    <polygon points="-148,-84 0,0 0,168 -148,84" fill="#161822" stroke="#10b981" stroke-width="5" stroke-linejoin="round" />
+    <!-- Inset Terminal Plate -->
+    <polygon points="-124,-52 -24,4 -24,132 -124,76" fill="#0d1017" stroke="#34d399" stroke-width="3" stroke-opacity="0.85" />
+    <!-- Glowing >_ Prompt Skewed to Isometric Left Face -->
+    <path d="M -100,0 L -64,34 L -100,48" fill="none" stroke="#34d399" stroke-width="11" stroke-linecap="round" stroke-linejoin="round" filter="url(#emeraldGlow)" />
+    <line x1="-58" y1="68" x2="-36" y2="80" stroke="#34d399" stroke-width="11" stroke-linecap="round" filter="url(#emeraldGlow)" />
+
+    <!-- Right Face (Command Block Circuit Matrix) -->
+    <polygon points="0,0 148,-84 148,84 0,168" fill="#1f2230" stroke="#10b981" stroke-width="5" stroke-linejoin="round" />
+    <!-- Command Block Nodes & Circuit Traces -->
+    <polygon points="50,-6 98,-33 98,21 50,48" fill="#121620" stroke="#34d399" stroke-width="3.5" />
+    <polygon points="64,6 84,-5 84,15 64,26" fill="#34d399" filter="url(#emeraldGlow)" />
+    <polyline points="74,-20 74,-52 114,-74" fill="none" stroke="#10b981" stroke-width="3.5" stroke-linecap="round" />
+    <polyline points="74,35 74,78 40,98" fill="none" stroke="#10b981" stroke-width="3.5" stroke-linecap="round" />
+    <polyline points="98,-6 124,-21 124,24" fill="none" stroke="#10b981" stroke-width="3.5" stroke-linecap="round" />
+    <polyline points="50,21 24,36 24,84" fill="none" stroke="#10b981" stroke-width="3.5" stroke-linecap="round" />
   </g>
-
-  <!-- Center Shield / Server Console Shape -->
-  <path d="M 256 96 L 396 148 C 396 280 256 390 256 416 C 256 390 116 280 116 148 Z" 
-        fill="url(#shieldGrad)" 
-        stroke="url(#emeraldGrad)" 
-        stroke-width="12" 
-        stroke-linejoin="round"
-        filter="url(#glow)" />
-
-  <!-- Isometric Minecraft Grass/Console Cube Symbol -->
-  <g transform="translate(186, 175)">
-    <!-- Top Face (Emerald Grass) -->
-    <polygon points="70,0 140,35 70,70 0,35" fill="#10b981" />
-    <!-- Left Face (Dark Slate) -->
-    <polygon points="0,35 70,70 70,140 0,105" fill="#047857" />
-    <!-- Right Face (Mid Slate) -->
-    <polygon points="70,70 140,35 140,105 70,140" fill="#059669" />
-
-    <!-- Console Slash Symbol '>' on Front -->
-    <path d="M 45 75 L 75 92 L 45 110" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
-    <line x1="82" y1="110" x2="105" y2="110" stroke="#34d399" stroke-width="7" stroke-linecap="round" />
-  </g>
-
-  <!-- Security Vault Lock Indicator Dot -->
-  <circle cx="256" cy="350" r="14" fill="#34d399" />
-  <circle cx="256" cy="350" r="7" fill="#090d10" />
 </svg>

@@ -81,22 +81,22 @@ define(['./workbox-25613826'], (function (workbox) { 'use strict';
     "revision": "1872c500de691dce40960bb85481de07"
   }, {
     "url": "pwa-maskable-512x512.png",
-    "revision": "92596c8417e28fccbc26b1c6c35a137b"
+    "revision": "22a6d65dc52fae2c22fcada0e5486534"
   }, {
     "url": "pwa-512x512.png",
-    "revision": "4d7acc0ef7777d81e223765b27e5ada8"
+    "revision": "c05218aa1c8f83cdab69a0e7f1ec3d92"
   }, {
     "url": "pwa-192x192.png",
-    "revision": "58828041ead2110a2c71d81dcb69cb95"
+    "revision": "3ea6c4143dbd2a7a488fba897d1b4f13"
   }, {
     "url": "index.html",
-    "revision": "ccb59c12cda01d272e17c449b9a29e50"
+    "revision": "0da1766988fda9fea7ff7fa04017cfc4"
   }, {
     "url": "icon.svg",
-    "revision": "450456324004c665127fa76f346f405d"
+    "revision": "cfc5318fe887656b17ea9c513b1de9f7"
   }, {
     "url": "apple-touch-icon.png",
-    "revision": "02ee088c392287917aedb03b237009f3"
+    "revision": "f49122f1514f1fe790c660e193065176"
   }, {
     "url": "assets/index-k6Cr4SOP.js",
     "revision": null
@@ -108,19 +108,19 @@ define(['./workbox-25613826'], (function (workbox) { 'use strict';
     "revision": null
   }, {
     "url": "apple-touch-icon.png",
-    "revision": "02ee088c392287917aedb03b237009f3"
+    "revision": "f49122f1514f1fe790c660e193065176"
   }, {
     "url": "icon.svg",
-    "revision": "450456324004c665127fa76f346f405d"
+    "revision": "cfc5318fe887656b17ea9c513b1de9f7"
   }, {
     "url": "pwa-192x192.png",
-    "revision": "58828041ead2110a2c71d81dcb69cb95"
+    "revision": "3ea6c4143dbd2a7a488fba897d1b4f13"
   }, {
     "url": "pwa-512x512.png",
-    "revision": "4d7acc0ef7777d81e223765b27e5ada8"
+    "revision": "c05218aa1c8f83cdab69a0e7f1ec3d92"
   }, {
     "url": "pwa-maskable-512x512.png",
-    "revision": "92596c8417e28fccbc26b1c6c35a137b"
+    "revision": "22a6d65dc52fae2c22fcada0e5486534"
   }, {
     "url": "manifest.webmanifest",
     "revision": "27cad288c71dc5971c074f53816355a7"
