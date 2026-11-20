@@ -51,11 +51,29 @@ export const ServerCard: React.FC<ServerCardProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-400 font-mono">
-                {server.host}:{server.port}
+              <p className="text-xs text-slate-400 font-mono flex items-center gap-1.5 flex-wrap">
+                <span>
+                  {server.activeHost || server.host || server.privateHost}:{server.port}
+                </span>
                 {server.isSandbox && (
-                  <span className="ml-2 text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-1.5 py-0.5 rounded">
+                  <span className="text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-1.5 py-0.5 rounded">
                     Sandbox
+                  </span>
+                )}
+                {!server.isSandbox && server.host && server.privateHost && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.5 rounded border ${
+                      (server.activeRoute || (server.cachedStatus?.activeRoute)) === 'private'
+                        ? 'text-cyan-300 bg-cyan-950/60 border-cyan-800/60'
+                        : 'text-emerald-300 bg-emerald-950/60 border-emerald-800/60'
+                    }`}
+                    title={`Public: ${server.host} · LAN: ${server.privateHost}`}
+                  >
+                    {(server.activeRoute || server.cachedStatus?.activeRoute) === 'private'
+                      ? 'LAN'
+                      : (server.activeRoute || server.cachedStatus?.activeRoute) === 'public'
+                      ? 'Public'
+                      : 'Dual IP'}
                   </span>
                 )}
               </p>

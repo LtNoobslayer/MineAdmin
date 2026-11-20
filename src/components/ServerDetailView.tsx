@@ -52,6 +52,7 @@ interface ServerDetailViewProps {
   onOpenBroadcast: () => void;
   onRefresh: () => void;
   onUpdateServer?: (updatedServer: MinecraftServer) => void;
+  onRouteResolved?: (serverId: string, resolvedHost: string, activeRoute?: 'private' | 'public') => void;
   isRefreshing?: boolean;
 }
 
@@ -65,6 +66,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   onOpenBroadcast,
   onRefresh,
   onUpdateServer,
+  onRouteResolved,
   isRefreshing,
 }) => {
   const [activeTab, setActiveTab] = useState(defaultTab);
@@ -137,11 +139,16 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       const data = await safePostApi<any>('/api/minecraft/live-sync', {
         serverId: server.id,
         host: server.host,
+        privateHost: server.privateHost,
         port: server.port,
         rconPort: server.rconPort,
         rconPassword: effectivePassword,
         isSandbox: server.isSandbox,
       });
+
+      if (data && data.resolvedHost && (data.resolvedHost !== server.activeHost || data.activeRoute !== server.activeRoute)) {
+        onRouteResolved?.(server.id, data.resolvedHost, data.activeRoute);
+      }
 
       if (data && !data.error) {
         setSandboxData((prev) => ({
@@ -166,7 +173,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     fetchServerDetails();
     const interval = setInterval(fetchServerDetails, 4000);
     return () => clearInterval(interval);
-  }, [server.id, server.isSandbox, server.host, server.rconPort]);
+  }, [server.id, server.isSandbox, server.host, server.privateHost, server.rconPort]);
 
   // Execute command and immediately append command & response to the active console logs
   const executeAndLog = async (cmd: string) => {
@@ -394,8 +401,21 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-400 font-mono mt-0.5">
-                {server.host}:{server.port} · RCON: {server.rconPort}
+              <p className="text-xs text-slate-400 font-mono mt-0.5 flex items-center gap-1.5 flex-wrap">
+                <span>
+                  {server.activeHost || server.host || server.privateHost}:{server.port} · RCON: {server.rconPort}
+                </span>
+                {!server.isSandbox && server.host && server.privateHost && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded border ${
+                      (server.activeRoute || server.cachedStatus?.activeRoute) === 'private'
+                        ? 'text-cyan-300 bg-cyan-950/60 border-cyan-800/60'
+                        : 'text-emerald-300 bg-emerald-950/60 border-emerald-800/60'
+                    }`}
+                  >
+                    {(server.activeRoute || server.cachedStatus?.activeRoute) === 'private' ? 'LAN Route' : 'Public Route'}
+                  </span>
+                )}
               </p>
             </div>
           </div>

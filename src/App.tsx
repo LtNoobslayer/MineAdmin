@@ -16,7 +16,7 @@ import {
   Cpu,
   KeyRound,
 } from 'lucide-react';
-import { MinecraftServer, ConnectedPlayer, DestructiveCommandCheck } from './types/minecraft';
+import { MinecraftServer, ConnectedPlayer, DestructiveCommandCheck, NetworkRoute } from './types/minecraft';
 import {
   loadServers,
   saveServers,
@@ -30,7 +30,7 @@ import {
   hasMasterPin,
   verifyMasterPin,
 } from './utils/cryptoVault';
-import { safePostApi } from './utils/apiClient';
+import { safePostApi, isNativeAndroid, clearSessionHost } from './utils/apiClient';
 
 import { Navbar } from './components/Navbar';
 import { ServerCard } from './components/ServerCard';
@@ -70,15 +70,45 @@ export default function App() {
   const [refreshingServers, setRefreshingServers] = useState<Record<string, boolean>>({});
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
-  // Load servers purely from encrypted on-device storage
+  // Load servers purely from encrypted on-device storage & resolve active routes on native Android
   useEffect(() => {
     const loaded = loadServers();
     setServers(loaded);
-  }, []);
+    if (!isVaultLocked && isNativeAndroid()) {
+      loaded.forEach((srv) => {
+        if (!srv.isSandbox) {
+          handlePingServer(srv);
+        }
+      });
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible' && !isVaultLocked && isNativeAndroid()) {
+        loadServers().forEach((srv) => {
+          if (!srv.isSandbox) {
+            handlePingServer(srv);
+          }
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [isVaultLocked]);
 
   const showFeedback = (msg: string) => {
     setActionFeedback(msg);
     setTimeout(() => setActionFeedback(null), 3000);
+  };
+
+  const updateServerRoute = (serverId: string, resolvedHost: string, activeRoute?: NetworkRoute) => {
+    setServers((prevServers) =>
+      prevServers.map((s) =>
+        s.id === serverId ? { ...s, activeHost: resolvedHost, activeRoute } : s
+      )
+    );
+    setSelectedServer((prev) =>
+      prev && prev.id === serverId ? { ...prev, activeHost: resolvedHost, activeRoute } : prev
+    );
   };
 
   const handleUnlockVault = async (e: React.FormEvent) => {
@@ -93,12 +123,13 @@ export default function App() {
     }
   };
 
-  // Ping a server (native Android TCP SLP or on-device Sandbox)
+  // Ping a server (concurrently races privateHost + host on native Android)
   const handlePingServer = async (server: MinecraftServer) => {
     setRefreshingServers((prev) => ({ ...prev, [server.id]: true }));
     try {
       const data = await safePostApi<any>('/api/minecraft/ping', {
         host: server.host,
+        privateHost: server.privateHost,
         port: server.port,
         isSandbox: server.isSandbox,
         serverId: server.id,
@@ -110,6 +141,8 @@ export default function App() {
             if (s.id === server.id) {
               return {
                 ...s,
+                activeHost: data.resolvedHost || s.activeHost,
+                activeRoute: data.activeRoute || s.activeRoute,
                 cachedStatus: {
                   ...s.cachedStatus,
                   ...data,
@@ -124,30 +157,25 @@ export default function App() {
           return updatedServers;
         });
 
-        if (selectedServer?.id === server.id) {
-          setSelectedServer((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  cachedStatus: {
-                    ...prev.cachedStatus,
-                    ...data,
-                  },
-                }
-              : null
-          );
-        }
+        setSelectedServer((prev) =>
+          prev && prev.id === server.id
+            ? {
+                ...prev,
+                activeHost: data.resolvedHost || prev.activeHost,
+                activeRoute: data.activeRoute || prev.activeRoute,
+                cachedStatus: {
+                  ...prev.cachedStatus,
+                  ...data,
+                },
+              }
+            : prev
+        );
       }
     } catch (err) {
       console.error('Failed to ping server', err);
     } finally {
       setRefreshingServers((prev) => ({ ...prev, [server.id]: false }));
     }
-  };
-
-  // Test ping utility for modal
-  const handleTestPing = async (host: string, port: number, isSandbox: boolean) => {
-    return safePostApi<any>('/api/minecraft/ping', { host, port, isSandbox });
   };
 
   // Execute RCON Command
@@ -162,12 +190,18 @@ export default function App() {
 
       const data = await safePostApi<any>('/api/minecraft/rcon', {
         host: selectedServer.host,
+        privateHost: selectedServer.privateHost,
+        gamePort: selectedServer.port,
         port: selectedServer.rconPort,
         password: effectivePassword,
         command,
         isSandbox: selectedServer.isSandbox,
         serverId: selectedServer.id,
       });
+
+      if (data?.resolvedHost) {
+        updateServerRoute(selectedServer.id, data.resolvedHost, data.activeRoute);
+      }
 
       if (data && data.success) {
         showFeedback(`Command executed: ${command}`);
@@ -216,6 +250,7 @@ export default function App() {
   };
 
   const handleDeleteServer = (serverId: string) => {
+    clearSessionHost(serverId);
     setServers((prevServers) => {
       const updated = prevServers.filter((s) => s.id !== serverId);
       saveServers(updated);
@@ -347,6 +382,7 @@ export default function App() {
             onOpenBroadcast={() => setIsBroadcastOpen(true)}
             onRefresh={() => handlePingServer(selectedServer)}
             onUpdateServer={handleSaveServer}
+            onRouteResolved={updateServerRoute}
             isRefreshing={refreshingServers[selectedServer.id]}
           />
         ) : (
@@ -595,7 +631,6 @@ export default function App() {
             setEditingServer(null);
           }}
           onSave={handleSaveServer}
-          onTestPing={handleTestPing}
         />
       )}
 
@@ -618,7 +653,8 @@ export default function App() {
       {/* Mobile Android Bottom Navigation Dock (flex shrink-0 so it never overlaps console input) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden shrink-0 z-40 bg-slate-950/95 border-t border-slate-800/90 backdrop-blur-lg px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-2xl"
+        className="md:hidden shrink-0 z-40 bg-slate-950/95 border-t border-slate-800/90 backdrop-blur-lg px-2 pt-1.5 flex items-center justify-around shadow-2xl"
+        style={{ paddingBottom: 'max(0.4rem, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))' }}
       >
         <button
           onClick={() => {

@@ -2,10 +2,15 @@
  * Minecraft Server Management Types
  */
 
+export type NetworkRoute = 'private' | 'public';
+
 export interface MinecraftServer {
   id: string;
   name: string;
   host: string;
+  privateHost?: string;
+  activeHost?: string;
+  activeRoute?: NetworkRoute;
   port: number;
   rconPort: number;
   rconPassword?: string;
@@ -27,6 +32,8 @@ export interface ServerStatus {
   version: string;
   protocol?: number;
   favicon?: string;
+  resolvedHost?: string;
+  activeRoute?: NetworkRoute;
   samplePlayers?: Array<{ name: string; id: string }>;
   worldSpawn?: { x: number; y: number; z: number } | null;
   error?: string;

@@ -1,23 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { X, Server, Key, Wifi, CheckCircle2, AlertCircle, ShieldCheck, Eye, EyeOff, Lock } from 'lucide-react';
+import { X, Server, Wifi, CheckCircle2, AlertCircle, ShieldCheck, Eye, EyeOff, Lock, Globe, Home } from 'lucide-react';
 import { MinecraftServer } from '../types/minecraft';
 import { encryptSecret, decryptSecret, isEncryptedSecret } from '../utils/cryptoVault';
+import { clearSessionHost, testDualServerPing } from '../utils/apiClient';
 
 interface ServerModalProps {
   initialServer?: MinecraftServer | null;
   onClose: () => void;
   onSave: (server: MinecraftServer) => void;
-  onTestPing: (host: string, port: number, isSandbox: boolean) => Promise<any>;
 }
 
 export const ServerModal: React.FC<ServerModalProps> = ({
   initialServer,
   onClose,
   onSave,
-  onTestPing,
 }) => {
   const [name, setName] = useState(initialServer?.name || '');
   const [host, setHost] = useState(initialServer?.host || '');
+  const [privateHost, setPrivateHost] = useState(initialServer?.privateHost || '');
   const [port, setPort] = useState(initialServer?.port ? String(initialServer.port) : '25565');
   const [rconPort, setRconPort] = useState(initialServer?.rconPort ? String(initialServer.rconPort) : '25575');
   const [rconPassword, setRconPassword] = useState('');
@@ -30,17 +30,18 @@ export const ServerModal: React.FC<ServerModalProps> = ({
 
   const [testingPing, setTestingPing] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialServer) {
       setName(initialServer.name);
-      setHost(initialServer.host);
+      setHost(initialServer.host || '');
+      setPrivateHost(initialServer.privateHost || '');
       setPort(String(initialServer.port));
       setRconPort(String(initialServer.rconPort));
       setIsSandbox(initialServer.isSandbox);
       setNotes(initialServer.notes || '');
 
-      // Decrypt RCON password for form editing if encrypted
       if (initialServer.rconPassword) {
         if (isEncryptedSecret(initialServer.rconPassword)) {
           decryptSecret(initialServer.rconPassword).then((plain) => {
@@ -66,26 +67,19 @@ export const ServerModal: React.FC<ServerModalProps> = ({
   }, [initialServer]);
 
   const handleTest = async () => {
-    if (!host && !isSandbox) {
-      setTestResult({ success: false, message: 'Please enter a server host address first' });
+    if (!isSandbox && !host.trim() && !privateHost.trim()) {
+      setTestResult({ success: false, message: 'Enter at least a Public Host or Private LAN IP first.' });
       return;
     }
     setTestingPing(true);
     setTestResult(null);
 
     try {
-      const res = await onTestPing(host, Number(port) || 25565, isSandbox);
-      if (res.online) {
-        setTestResult({
-          success: true,
-          message: `Online! Latency: ${res.pingMs}ms, Players: ${res.playersOnline}/${res.playersMax}`,
-        });
-      } else {
-        setTestResult({
-          success: false,
-          message: res.error || 'Server is offline or unreachable',
-        });
-      }
+      const res = await testDualServerPing(host.trim(), privateHost.trim(), Number(port) || 25565, isSandbox);
+      setTestResult({
+        success: res.online,
+        message: res.message,
+      });
     } catch (err: any) {
       setTestResult({
         success: false,
@@ -98,7 +92,15 @@ export const ServerModal: React.FC<ServerModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
     if (!name.trim()) return;
+
+    const cleanPublic = host.trim();
+    const cleanPrivate = privateHost.trim();
+    if (!isSandbox && !cleanPublic && !cleanPrivate) {
+      setFormError('Please enter at least a Public Host or a Private LAN IP.');
+      return;
+    }
 
     let worldSpawn: { x: number; y: number; z: number } | null = null;
     if (
@@ -118,7 +120,6 @@ export const ServerModal: React.FC<ServerModalProps> = ({
       worldSpawn = initialServer.worldSpawn;
     }
 
-    // Encrypt password using hardware Web Crypto AES-256-GCM
     let finalPassword = undefined;
     let isVaultProtected = false;
     if (rconPassword && rconPassword.trim()) {
@@ -126,10 +127,16 @@ export const ServerModal: React.FC<ServerModalProps> = ({
       isVaultProtected = true;
     }
 
+    const serverId = initialServer?.id || 'srv_' + Date.now();
+    clearSessionHost(serverId);
+
     const newServer: MinecraftServer = {
-      id: initialServer?.id || 'srv_' + Date.now(),
+      id: serverId,
       name: name.trim(),
-      host: host.trim() || 'localhost',
+      host: isSandbox ? (cleanPublic || 'smp.sandbox.internal') : cleanPublic,
+      privateHost: isSandbox ? undefined : (cleanPrivate || undefined),
+      activeHost: undefined,
+      activeRoute: undefined,
       port: Number(port) || 25565,
       rconPort: Number(rconPort) || 25575,
       rconPassword: finalPassword,
@@ -156,7 +163,7 @@ export const ServerModal: React.FC<ServerModalProps> = ({
               <h3 className="text-base font-bold text-white">
                 {initialServer ? 'Edit Minecraft Server' : 'Add Minecraft Server'}
               </h3>
-              <p className="text-xs text-slate-400">Configure connection and RCON access</p>
+              <p className="text-xs text-slate-400">Configure network addresses & RCON access</p>
             </div>
           </div>
           <button
@@ -176,7 +183,7 @@ export const ServerModal: React.FC<ServerModalProps> = ({
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Survival SMP, Realm Hub"
+              placeholder="e.g. Survival SMP, Home Server"
               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
               required
             />
@@ -200,29 +207,59 @@ export const ServerModal: React.FC<ServerModalProps> = ({
 
           {!isSandbox && (
             <>
-              {/* Host & Game Port */}
-              <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-2">
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">Server Host / IP *</label>
+              {/* Public Host & Game Port */}
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="col-span-2">
+                    <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5 mb-1">
+                      <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Public Host / IP</span>
+                    </label>
+                    <input
+                      type="text"
+                      value={host}
+                      onChange={(e) => setHost(e.target.value)}
+                      placeholder="play.example.com or 203.0.113.5"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-300 block mb-1">Game Port</label>
+                    <input
+                      type="number"
+                      value={port}
+                      onChange={(e) => setPort(e.target.value)}
+                      placeholder="25565"
+                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                {/* Private / LAN IP */}
+                <div>
+                  <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5 mb-1">
+                    <Home className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>Private / LAN IP</span>
+                    <span className="text-[10px] font-normal text-slate-500">(Optional)</span>
+                  </label>
                   <input
                     type="text"
-                    value={host}
-                    onChange={(e) => setHost(e.target.value)}
-                    placeholder="play.example.com or 192.168.1.5"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500"
-                    required={!isSandbox}
+                    value={privateHost}
+                    onChange={(e) => setPrivateHost(e.target.value)}
+                    placeholder="192.168.1.50 or 10.0.0.25"
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 font-mono focus:outline-none focus:border-cyan-500"
                   />
+                  <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+                    Save both to switch automatically between local Wi-Fi and remote cellular data using whichever responds first.
+                  </p>
                 </div>
-                <div>
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">Port</label>
-                  <input
-                    type="number"
-                    value={port}
-                    onChange={(e) => setPort(e.target.value)}
-                    placeholder="25565"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
-                  />
-                </div>
+
+                {formError && (
+                  <div className="p-2.5 rounded-xl bg-red-950/40 border border-red-800/60 text-red-300 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                    <span>{formError}</span>
+                  </div>
+                )}
               </div>
 
               {/* RCON Credentials with Hardware Encryption Vault */}
@@ -325,23 +362,23 @@ export const ServerModal: React.FC<ServerModalProps> = ({
               className="w-full py-2 px-3 bg-slate-800 hover:bg-slate-700/80 border border-slate-700/70 rounded-xl text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
             >
               <Wifi className={`w-3.5 h-3.5 ${testingPing ? 'animate-pulse text-emerald-400' : 'text-slate-400'}`} />
-              <span>{testingPing ? 'Testing Connection...' : 'Test Connection Ping'}</span>
+              <span>{testingPing ? 'Testing Addresses...' : 'Test Connection Ping'}</span>
             </button>
 
             {testResult && (
               <div
-                className={`mt-2 p-2.5 rounded-xl border text-xs flex items-center gap-2 ${
+                className={`mt-2 p-2.5 rounded-xl border text-xs flex items-start gap-2 ${
                   testResult.success
                     ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-300'
                     : 'bg-red-950/40 border-red-800/60 text-red-300'
                 }`}
               >
                 {testResult.success ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
                 ) : (
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
                 )}
-                <span>{testResult.message}</span>
+                <span className="leading-snug">{testResult.message}</span>
               </div>
             )}
           </div>

@@ -163,10 +163,12 @@ public class MinecraftRconPlugin extends Plugin {
                 call.resolve(res);
             } catch (Exception e) {
                 String msg = friendlyNetworkError(e, host, port);
+                boolean authFailed = msg.toLowerCase(Locale.ROOT).contains("authentication failed");
                 appendLog(logKey, "ERROR", msg, "server");
 
                 JSObject res = new JSObject();
                 res.put("success", false);
+                res.put("authFailed", authFailed);
                 res.put("error", msg);
                 res.put("logs", getLogsArray(logKey));
                 call.resolve(res);
@@ -196,6 +198,8 @@ public class MinecraftRconPlugin extends Plugin {
             JSArray whitelistArr = new JSArray();
             boolean playersSynced = false;
             boolean whitelistSynced = false;
+            boolean rconConnected = false;
+            boolean authFailed = false;
             boolean whitelistEnabled = WHITELIST_ENABLED_MAP.getOrDefault(logKey, true);
             Double tpsValue = null;
             Integer timeTicks = null;
@@ -203,6 +207,7 @@ public class MinecraftRconPlugin extends Plugin {
 
             if (rconPassword != null && !rconPassword.isEmpty()) {
                 try (RconSession session = new RconSession(host, rconPort, rconPassword)) {
+                    rconConnected = true;
                     // 1. Query online players via /list
                     String listOut = stripSectionCodes(session.sendCommand("list"));
                     List<String> onlineNames = parseListCommandOutput(listOut);
@@ -243,6 +248,8 @@ public class MinecraftRconPlugin extends Plugin {
                     } catch (Exception ignored) {
                     }
                 } catch (Exception e) {
+                    String errMsg = e.getMessage() != null ? e.getMessage().toLowerCase(Locale.ROOT) : "";
+                    authFailed = errMsg.contains("authentication failed");
                     // Fallback to SLP sample players if RCON is temporarily unreachable
                     JSObject slp = performSlpPing(host, gamePort);
                     if (slp.optBoolean("online", false)) {
@@ -267,6 +274,7 @@ public class MinecraftRconPlugin extends Plugin {
                 // No RCON password configured: use SLP sample players
                 JSObject slp = performSlpPing(host, gamePort);
                 if (slp.optBoolean("online", false)) {
+                    rconConnected = true; // No RCON password configured, SLP reachable
                     playersSynced = true;
                     try {
                         JSONArray samples = slp.optJSONArray("samplePlayers");
@@ -286,6 +294,8 @@ public class MinecraftRconPlugin extends Plugin {
             }
 
             JSObject result = new JSObject();
+            result.put("rconConnected", rconConnected);
+            result.put("authFailed", authFailed);
             if (playersSynced) {
                 result.put("players", playersArr);
             }

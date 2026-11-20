@@ -22,7 +22,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   return (
     <header
       className="shrink-0 z-40 w-full border-b border-slate-800/80 bg-slate-950/95 backdrop-blur-md px-3 sm:px-6 pb-2.5 sm:pb-3"
-      style={{ paddingTop: 'max(0.75rem, calc(0.75rem + env(safe-area-inset-top, 0px)))' }}
+      style={{ paddingTop: 'calc(0.75rem + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)))' }}
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
         {/* Zone 1: Brand Wordmark */}
@@ -63,7 +63,14 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400" />
               <span className="text-white font-semibold">{selectedServer.name}</span>
-              <span className="text-xs text-slate-500">· {selectedServer.host}:{selectedServer.port}</span>
+              <span className="text-xs text-slate-500">
+                · {selectedServer.activeHost || selectedServer.host || selectedServer.privateHost}:{selectedServer.port}
+              </span>
+              {!selectedServer.isSandbox && selectedServer.host && selectedServer.privateHost && (
+                <span className="text-[10px] font-mono text-cyan-300 bg-cyan-950/50 border border-cyan-800/60 px-1.5 py-0.5 rounded">
+                  {(selectedServer.activeRoute || selectedServer.cachedStatus?.activeRoute) === 'private' ? 'LAN' : 'Public'}
+                </span>
+              )}
               {selectedServer.isSandbox && (
                 <span className="ml-1 text-[11px] text-emerald-400 bg-emerald-950/40 border border-emerald-800/50 px-1.5 py-0.5 rounded">
                   Sandbox
