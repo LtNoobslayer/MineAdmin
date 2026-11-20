@@ -24,12 +24,14 @@ interface VaultSecurityModalProps {
   onClose: () => void;
   servers: MinecraftServer[];
   onPinUpdated?: () => void;
+  onLockVault?: () => void;
 }
 
 export const VaultSecurityModal: React.FC<VaultSecurityModalProps> = ({
   onClose,
   servers,
   onPinUpdated,
+  onLockVault,
 }) => {
   const [pinConfigured, setPinConfigured] = useState(false);
   const [currentPin, setCurrentPin] = useState('');
@@ -233,6 +235,19 @@ export const VaultSecurityModal: React.FC<VaultSecurityModalProps> = ({
           )}
 
           <div className="flex items-center gap-2 pt-3 border-t border-slate-800">
+            {pinConfigured && onLockVault && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onLockVault();
+                }}
+                className="py-2 px-3 bg-amber-950/50 hover:bg-amber-900/70 border border-amber-800/60 text-amber-300 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors"
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>Lock Now</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}

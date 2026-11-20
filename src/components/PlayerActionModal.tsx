@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Heart, Shield, Compass, Sparkles, UserMinus, Ban, Crown, Crosshair, Gift, Trash } from 'lucide-react';
+import { X, Heart, Shield, Compass, Sparkles, UserMinus, Ban, Crown, Gift, Trash, User } from 'lucide-react';
 import { ConnectedPlayer } from '../types/minecraft';
 
 interface PlayerActionModalProps {
@@ -51,11 +51,12 @@ export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
         <div className="flex items-start justify-between pb-4 border-b border-slate-800">
           <div className="flex items-center gap-3">
             <div className="relative w-14 h-14 rounded-xl bg-slate-950 border border-slate-800 overflow-hidden flex items-center justify-center shrink-0">
+              <User className="w-6 h-6 text-slate-500" />
               <img
                 src={`https://minotar.net/helm/${player.username}/64.png`}
                 alt={player.username}
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 object-contain"
+                className="w-12 h-12 object-contain absolute inset-1"
                 onError={(e) => {
                   (e.target as HTMLElement).style.display = 'none';
                 }}

@@ -27,6 +27,7 @@ import {
   MapPin,
   Edit2,
   Lock,
+  User,
 } from 'lucide-react';
 import {
   MinecraftServer,
@@ -44,6 +45,7 @@ import { safePostApi } from '../utils/apiClient';
 interface ServerDetailViewProps {
   server: MinecraftServer;
   defaultTab?: string;
+  onTabChange?: (tab: string) => void;
   onExecuteCommand: (command: string) => Promise<string | void>;
   onTriggerDestructiveCommand: (command: string) => void;
   onSelectPlayer: (player: ConnectedPlayer) => void;
@@ -56,6 +58,7 @@ interface ServerDetailViewProps {
 export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   server,
   defaultTab = 'overview',
+  onTabChange,
   onExecuteCommand,
   onTriggerDestructiveCommand,
   onSelectPlayer,
@@ -65,6 +68,15 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   isRefreshing,
 }) => {
   const [activeTab, setActiveTab] = useState(defaultTab);
+
+  useEffect(() => {
+    setActiveTab(defaultTab);
+  }, [defaultTab]);
+
+  const handleTabSelect = (tab: string) => {
+    setActiveTab(tab);
+    onTabChange?.(tab);
+  };
   const [commandInput, setCommandInput] = useState('');
   const [historyIndex, setHistoryIndex] = useState<number | null>(null);
   const [localHistory, setLocalHistory] = useState<string[]>([
@@ -326,7 +338,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     }
 
     if (alsoSendSetWorldSpawn && newSpawn) {
-      onExecuteCommand(`/setworldspawn ${newSpawn.x} ${newSpawn.y} ${newSpawn.z}`);
+      executeAndLog(`/setworldspawn ${newSpawn.x} ${newSpawn.y} ${newSpawn.z}`);
     }
 
     setIsEditingSpawn(false);
@@ -354,9 +366,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   });
 
   return (
-    <div className={`w-full flex flex-col ${activeTab === 'console' ? 'pb-2 md:pb-6' : 'pb-20'}`}>
+    <div className={`w-full flex flex-col ${activeTab === 'console' ? 'flex-1 min-h-0 h-full overflow-hidden' : 'pb-6'}`}>
       {/* Server Header Banner - hidden on mobile when viewing console to maximize terminal viewport */}
-      <div className={`bg-slate-900/90 border-b border-slate-800/80 px-4 sm:px-6 py-3 sm:py-4 ${activeTab === 'console' ? 'hidden md:block' : ''}`}>
+      <div className={`shrink-0 bg-slate-900/90 border-b border-slate-800/80 px-4 sm:px-6 py-3 sm:py-4 ${activeTab === 'console' ? 'hidden md:block' : ''}`}>
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div
@@ -434,7 +446,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       </div>
 
       {/* Mobile-Friendly Navigation Tabs */}
-      <div className="sticky top-0 z-30 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-2 sm:px-6">
+      <div className="shrink-0 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-2 sm:px-6">
         <div className="max-w-7xl mx-auto flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2">
           {[
             { id: 'overview', label: 'Status & Metrics', icon: Activity },
@@ -448,7 +460,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => handleTabSelect(tab.id)}
                 className={`flex items-center gap-2 py-2 px-3.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
                   isActive
                     ? 'bg-emerald-600 text-white shadow-sm'
@@ -473,7 +485,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       </div>
 
       {/* Main Content Area */}
-      <div className={`max-w-7xl mx-auto w-full px-2 sm:px-6 ${activeTab === 'console' ? 'pt-2' : 'pt-5'}`}>
+      <div className={`max-w-7xl mx-auto w-full px-2 sm:px-6 ${activeTab === 'console' ? 'flex-1 min-h-0 flex flex-col py-2' : 'pt-5'}`}>
         {/* ========================================== */}
         {/* TAB 1: OVERVIEW & STATUS TELEMETRY         */}
         {/* ========================================== */}
@@ -642,14 +654,14 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
-                        onClick={() => onExecuteCommand('/weather clear')}
+                        onClick={() => executeAndLog('/weather clear')}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                         title="Set clear weather"
                       >
                         Set Clear
                       </button>
                       <button
-                        onClick={() => onExecuteCommand('/weather rain')}
+                        onClick={() => executeAndLog('/weather rain')}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                         title="Set rain"
                       >
@@ -672,13 +684,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
-                        onClick={() => onExecuteCommand('/time set day')}
+                        onClick={() => executeAndLog('/time set day')}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                       >
                         Set Day
                       </button>
                       <button
-                        onClick={() => onExecuteCommand('/time set night')}
+                        onClick={() => executeAndLog('/time set night')}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                       >
                         Set Night
@@ -702,7 +714,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                           <>
                             {effectiveWorldSpawn && (
                               <button
-                                onClick={() => onExecuteCommand(`/tp @a ${effectiveWorldSpawn.x} ${effectiveWorldSpawn.y} ${effectiveWorldSpawn.z}`)}
+                                onClick={() => executeAndLog(`/tp @a ${effectiveWorldSpawn.x} ${effectiveWorldSpawn.y} ${effectiveWorldSpawn.z}`)}
                                 className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                                 title="Teleport all players to world spawn coordinates"
                               >
@@ -843,7 +855,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   </button>
 
                   <button
-                    onClick={() => onExecuteCommand('/save-all')}
+                    onClick={() => executeAndLog('/save-all')}
                     className="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
                   >
                     <span>Force World Save</span>
@@ -873,7 +885,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         {/* TAB 2: LIVE RCON CONSOLE & AUTOCOMPLETE    */}
         {/* ========================================== */}
         {activeTab === 'console' && (
-          <div className="space-y-2 animate-fade-in flex flex-col h-[calc(100dvh-135px)] sm:h-[calc(100dvh-160px)] md:h-[calc(100vh-210px)] max-h-[100dvh]">
+          <div className="space-y-2 animate-fade-in flex flex-col flex-1 min-h-0">
             {/* Console Toolbar: Filters, Auto-scroll, Clear */}
             <div className="flex items-center justify-between gap-1.5 bg-slate-900/90 border border-slate-800 p-2 sm:p-2.5 rounded-xl shrink-0">
               {/* Level Filter Buttons */}
@@ -965,7 +977,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
             {/* Dynamic Slash Autocomplete Suggestions Floating Bar */}
             {suggestions.length > 0 && commandInput.startsWith('/') && (
-              <div className="bg-slate-900 border border-emerald-500/30 rounded-xl p-2 shadow-xl shrink-0 max-h-40 overflow-y-auto animate-fade-in">
+              <div className="bg-slate-900 border border-emerald-500/30 rounded-xl p-2 shadow-xl shrink-0 max-h-28 overflow-y-auto animate-fade-in">
                 <div className="flex items-center justify-between text-[11px] text-slate-400 px-1 mb-1 font-mono">
                   <span>Minecraft Autocomplete Suggestions (Tab / Tap to select)</span>
                   <span>{suggestions.length} matches</span>
@@ -1111,12 +1123,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   >
                     <div className="flex items-center gap-3">
                       {/* Avatar Head */}
-                      <div className="w-12 h-12 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
+                      <div className="relative w-12 h-12 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
+                        <User className="w-5 h-5 text-slate-500" />
                         <img
                           src={`https://minotar.net/helm/${player.username}/64.png`}
                           alt={player.username}
                           referrerPolicy="no-referrer"
-                          className="w-10 h-10 object-contain"
+                          className="w-10 h-10 object-contain absolute inset-1"
                           onError={(e) => {
                             (e.target as HTMLElement).style.display = 'none';
                           }}

@@ -1,56 +1,44 @@
 /**
- * Client API Gateway & Safe Transport
- * 
- * Routes requests safely whether running on Web (relative /api)
- * or inside the Android APK (via configured Bridge Gateway URL).
- * Also handles Sandbox mode 100% on-device with zero network latency.
+ * Native On-Device Transport Bridge
+ *
+ * Routes live Minecraft Server List Ping (SLP) and Source RCON requests directly
+ * to the native Android Capacitor plugin (`MinecraftRconPlugin.java`) over raw
+ * on-device TCP sockets — zero cloud servers, zero external HTTP gateways.
+ * Also provides a complete on-device Sandbox simulator.
  */
 
-import { MinecraftServer, ServerStatus, ConnectedPlayer, ConsoleLogEntry } from '../types/minecraft';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+import { ConnectedPlayer, ConsoleLogEntry } from '../types/minecraft';
 
-const GATEWAY_STORAGE_KEY = 'mineadmin_gateway_url_v1';
-// Default live deployment URL when running inside native Android APK
-export const DEFAULT_ANDROID_GATEWAY = 'https://ais-dev-233b7vv3h5ghwki755u6sp-645391475976.us-east1.run.app';
+export interface MinecraftRconPluginInterface {
+  pingServer(options: { host: string; port: number }): Promise<any>;
+  executeRcon(options: {
+    host: string;
+    port: number;
+    password: string;
+    command: string;
+    serverId?: string;
+  }): Promise<any>;
+  liveSync(options: {
+    serverId?: string;
+    host: string;
+    port: number;
+    rconPort: number;
+    rconPassword?: string;
+  }): Promise<any>;
+  clearLogs(options: { serverId: string }): Promise<{ success: boolean }>;
+}
 
-/**
- * Returns true if running inside Android APK (Capacitor or standalone localhost)
- */
+const MinecraftRcon = registerPlugin<MinecraftRconPluginInterface>('MinecraftRcon');
+
 export function isNativeAndroid(): boolean {
   if (typeof window === 'undefined') return false;
-  const isCapacitor = typeof (window as any).Capacitor !== 'undefined' && (window as any).Capacitor?.isNativePlatform?.();
-  const isLocalScheme = window.location.protocol === 'capacitor:' || 
-    (window.location.protocol === 'https:' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'));
-  return Boolean(isCapacitor || isLocalScheme);
-}
-
-/**
- * Returns the effective API gateway URL base (empty for web, full URL for APK)
- */
-export function getGatewayUrl(): string {
-  if (typeof window === 'undefined') return '';
-  const stored = localStorage.getItem(GATEWAY_STORAGE_KEY);
-  if (stored) return stored.trim().replace(/\/+$/, '');
-
-  if (isNativeAndroid()) {
-    return DEFAULT_ANDROID_GATEWAY;
-  }
-  return '';
-}
-
-export function setGatewayUrl(url: string): void {
-  try {
-    const clean = url.trim().replace(/\/+$/, '');
-    if (!clean) {
-      localStorage.removeItem(GATEWAY_STORAGE_KEY);
-    } else {
-      localStorage.setItem(GATEWAY_STORAGE_KEY, clean);
-    }
-  } catch (_) {}
+  return Boolean(Capacitor.isNativePlatform());
 }
 
 // ==========================================
 // ON-DEVICE CLIENT-SIDE SANDBOX SIMULATOR
-// (Allows 100% offline sandbox usage on Android APK)
+// (100% offline sandbox testing on Android)
 // ==========================================
 
 interface SandboxState {
@@ -126,25 +114,27 @@ function processClientSandboxCommand(command: string) {
   let output = '';
   switch (root) {
     case 'help':
-      output = 'Available: /tps, /list, /weather, /time, /gamemode, /op, /kick, /ban, /save-all, /stop';
+      output = 'Available: /tps, /list, /weather, /time, /gamemode, /op, /deop, /kick, /ban, /whitelist, /save-all, /stop';
       break;
     case 'tps':
       output = `§6TPS from last 1m, 5m, 15m: §a${localSandboxState.tps.toFixed(2)}, §a19.99, §a20.00\n§7Memory: §e3420MB/8192MB §7(42%)`;
       break;
     case 'list':
-      output = `There are ${localSandboxState.players.length} of a max of 50 players online: ${localSandboxState.players.map(p => p.username).join(', ')}`;
+      output = `There are ${localSandboxState.players.length} of a max of ${localSandboxState.playersMax} players online: ${localSandboxState.players.map((p) => p.username).join(', ')}`;
       break;
     case 'time':
       if (parts[1] === 'set') {
         const val = parts[2]?.toLowerCase() || 'day';
         if (val === 'day') { localSandboxState.timeOfDay = 'day'; localSandboxState.timeTicks = 1000; }
+        else if (val === 'noon') { localSandboxState.timeOfDay = 'noon'; localSandboxState.timeTicks = 6000; }
         else if (val === 'night') { localSandboxState.timeOfDay = 'night'; localSandboxState.timeTicks = 13000; }
+        else if (val === 'midnight') { localSandboxState.timeOfDay = 'midnight'; localSandboxState.timeTicks = 18000; }
         output = `Set the time to ${val}`;
       } else {
         output = `The time is ${localSandboxState.timeTicks} ticks (${localSandboxState.timeOfDay})`;
       }
       break;
-    case 'weather':
+    case 'weather': {
       const w = parts[1]?.toLowerCase() || 'clear';
       if (['clear', 'rain', 'thunder'].includes(w)) {
         localSandboxState.weather = w as any;
@@ -153,7 +143,71 @@ function processClientSandboxCommand(command: string) {
         output = 'Usage: /weather <clear|rain|thunder>';
       }
       break;
-    case 'say':
+    }
+    case 'whitelist': {
+      const sub = parts[1]?.toLowerCase();
+      const target = parts[2];
+      if (sub === 'on') {
+        localSandboxState.whitelistEnabled = true;
+        output = 'Whitelist is now turned on';
+      } else if (sub === 'off') {
+        localSandboxState.whitelistEnabled = false;
+        output = 'Whitelist is now turned off';
+      } else if (sub === 'add' && target) {
+        if (!localSandboxState.whitelist.includes(target)) {
+          localSandboxState.whitelist.push(target);
+        }
+        output = `Added ${target} to the whitelist`;
+      } else if (sub === 'remove' && target) {
+        localSandboxState.whitelist = localSandboxState.whitelist.filter((u) => u.toLowerCase() !== target.toLowerCase());
+        output = `Removed ${target} from the whitelist`;
+      } else if (sub === 'list') {
+        output = `There are ${localSandboxState.whitelist.length} whitelisted player(s): ${localSandboxState.whitelist.join(', ')}`;
+      } else {
+        output = 'Usage: /whitelist <on|off|list|add|remove>';
+      }
+      break;
+    }
+    case 'gamemode': {
+      const mode = parts[1]?.toLowerCase() as ConnectedPlayer['gamemode'];
+      const target = parts[2];
+      if (mode && target) {
+        const found = localSandboxState.players.find((p) => p.username.toLowerCase() === target.toLowerCase());
+        if (found) found.gamemode = mode;
+        output = `Set ${target}'s game mode to ${mode} Mode`;
+      } else {
+        output = `Updated game mode to ${mode || 'survival'}`;
+      }
+      break;
+    }
+    case 'op': {
+      const target = parts[1];
+      const found = localSandboxState.players.find((p) => p.username.toLowerCase() === (target || '').toLowerCase());
+      if (found) found.isOp = true;
+      output = `Made ${target || 'player'} a server operator`;
+      break;
+    }
+    case 'deop': {
+      const target = parts[1];
+      const found = localSandboxState.players.find((p) => p.username.toLowerCase() === (target || '').toLowerCase());
+      if (found) found.isOp = false;
+      output = `Made ${target || 'player'} no longer a server operator`;
+      break;
+    }
+    case 'kick':
+    case 'ban': {
+      const target = parts[1];
+      localSandboxState.players = localSandboxState.players.filter(
+        (p) => p.username.toLowerCase() !== (target || '').toLowerCase()
+      );
+      localSandboxState.playersOnline = localSandboxState.players.length;
+      output = `${root === 'ban' ? 'Banned' : 'Kicked'} ${target || 'player'}`;
+      break;
+    }
+    case 'save-all':
+      output = 'Saved the game';
+      break;
+    case 'say': {
       const msg = parts.slice(1).join(' ');
       output = `[Server] ${msg}`;
       localSandboxState.logs.push({
@@ -164,6 +218,7 @@ function processClientSandboxCommand(command: string) {
         source: 'server',
       });
       break;
+    }
     default:
       output = `Executed: /${cleanCmd}`;
       break;
@@ -177,15 +232,19 @@ function processClientSandboxCommand(command: string) {
     source: 'server',
   });
 
-  return { success: true, response: output, logs: localSandboxState.logs };
+  if (localSandboxState.logs.length > 150) {
+    localSandboxState.logs = localSandboxState.logs.slice(-150);
+  }
+
+  return { success: true, response: output, logs: [...localSandboxState.logs] };
 }
 
 // ==========================================
-// SAFE TRANSPORT WRAPPER
+// NATIVE ANDROID / SANDBOX TRANSPORT WRAPPER
 // ==========================================
 
 export async function safePostApi<T>(endpoint: string, payload: any): Promise<T> {
-  // If Sandbox Mode, handle 100% on-device with zero network latency
+  // 1. Sandbox Mode runs 100% in-memory on device
   if (payload?.isSandbox) {
     if (endpoint.includes('/ping')) {
       return {
@@ -195,7 +254,7 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
         playersOnline: localSandboxState.players.length,
         playersMax: localSandboxState.playersMax,
         version: localSandboxState.version,
-        samplePlayers: localSandboxState.players.map(p => ({ name: p.username, id: p.uuid })),
+        samplePlayers: localSandboxState.players.map((p) => ({ name: p.username, id: p.uuid })),
         tps: localSandboxState.tps,
         memoryUsedMb: localSandboxState.memoryUsedMb,
         memoryMaxMb: localSandboxState.memoryMaxMb,
@@ -204,20 +263,20 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
         weather: localSandboxState.weather,
         timeOfDay: localSandboxState.timeOfDay,
         timeTicks: localSandboxState.timeTicks,
+        worldSpawn: localSandboxState.worldSpawn,
       } as unknown as T;
     }
 
     if (endpoint.includes('/rcon')) {
-      const res = processClientSandboxCommand(payload.command || '');
-      return res as unknown as T;
+      return processClientSandboxCommand(payload.command || '') as unknown as T;
     }
 
     if (endpoint.includes('/live-sync')) {
       return {
-        players: localSandboxState.players,
-        whitelist: localSandboxState.whitelist,
+        players: [...localSandboxState.players],
+        whitelist: [...localSandboxState.whitelist],
         whitelistEnabled: localSandboxState.whitelistEnabled,
-        logs: localSandboxState.logs,
+        logs: [...localSandboxState.logs],
         worldSpawn: localSandboxState.worldSpawn,
         tps: localSandboxState.tps,
         timeTicks: localSandboxState.timeTicks,
@@ -226,34 +285,57 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
     }
   }
 
-  // Live Server Network Call
-  const gateway = getGatewayUrl();
-  const url = `${gateway}${endpoint}`;
-
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-
-    const text = await res.text();
-    if (!text || text.trim().startsWith('<')) {
-      // Returned HTML instead of JSON (e.g. 404 or local capacitor asset fallback)
-      return {
-        online: false,
-        success: false,
-        error: `Gateway returned unexpected response (status ${res.status}). Verify Gateway URL (${gateway || 'local'}).`,
-      } as unknown as T;
-    }
-
-    return JSON.parse(text) as T;
-  } catch (err: any) {
-    console.error('API call failed for ' + endpoint, err);
+  // 2. Live Server -> Direct Native Android TCP via Capacitor Plugin
+  if (!isNativeAndroid()) {
     return {
       online: false,
       success: false,
-      error: `Network error: ${err.message || 'Could not reach bridge gateway'}. Check internet connection or Gateway URL.`,
+      error: 'Direct TCP/RCON requires the native Android APK runtime. Use Sandbox mode in browser preview.',
+    } as unknown as T;
+  }
+
+  try {
+    if (endpoint.includes('/ping')) {
+      const res = await MinecraftRcon.pingServer({
+        host: String(payload.host || '').trim(),
+        port: Number(payload.port) || 25565,
+      });
+      return res as T;
+    }
+
+    if (endpoint.includes('/rcon')) {
+      const res = await MinecraftRcon.executeRcon({
+        host: String(payload.host || '').trim(),
+        port: Number(payload.port) || 25575,
+        password: String(payload.password || ''),
+        command: String(payload.command || ''),
+        serverId: payload.serverId ? String(payload.serverId) : undefined,
+      });
+      return res as T;
+    }
+
+    if (endpoint.includes('/live-sync')) {
+      const res = await MinecraftRcon.liveSync({
+        serverId: payload.serverId ? String(payload.serverId) : undefined,
+        host: String(payload.host || '').trim(),
+        port: Number(payload.port) || 25565,
+        rconPort: Number(payload.rconPort) || 25575,
+        rconPassword: payload.rconPassword ? String(payload.rconPassword) : '',
+      });
+      return res as T;
+    }
+
+    return {
+      online: false,
+      success: false,
+      error: `Unsupported native transport action: ${endpoint}`,
+    } as unknown as T;
+  } catch (err: any) {
+    console.error('Native MinecraftRcon plugin call failed:', err);
+    return {
+      online: false,
+      success: false,
+      error: err?.message || 'Native Android TCP transport error.',
     } as unknown as T;
   }
 }

@@ -1,30 +1,28 @@
 import React from 'react';
-import { Server, Plus, ChevronLeft, Smartphone, ShieldCheck, Lock, Network } from 'lucide-react';
+import { Server, Plus, ChevronLeft, ShieldCheck, Lock } from 'lucide-react';
 import { MinecraftServer } from '../types/minecraft';
 
 interface NavbarProps {
   selectedServer: MinecraftServer | null;
   onSelectServer: (server: MinecraftServer | null) => void;
   onOpenAddServer: () => void;
-  onOpenAndroidModal?: () => void;
   onOpenVaultModal?: () => void;
-  onOpenGatewayModal?: () => void;
-  isPWAInstalled?: boolean;
+  hasPinConfigured?: boolean;
+  onLockVault?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   selectedServer,
   onSelectServer,
   onOpenAddServer,
-  onOpenAndroidModal,
   onOpenVaultModal,
-  onOpenGatewayModal,
-  isPWAInstalled,
+  hasPinConfigured,
+  onLockVault,
 }) => {
   return (
     <header
-      className="sticky top-0 z-40 w-full border-b border-slate-800/80 bg-slate-950/95 backdrop-blur-md px-3 sm:px-6 pb-2.5 sm:pb-3"
-      style={{ paddingTop: 'max(1.75rem, calc(0.75rem + env(safe-area-inset-top, 0px)))' }}
+      className="shrink-0 z-40 w-full border-b border-slate-800/80 bg-slate-950/95 backdrop-blur-md px-3 sm:px-6 pb-2.5 sm:pb-3"
+      style={{ paddingTop: 'max(0.75rem, calc(0.75rem + env(safe-area-inset-top, 0px)))' }}
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
         {/* Zone 1: Brand Wordmark */}
@@ -53,7 +51,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <div className="flex items-center gap-1.5">
               <span>MineAdmin</span>
               <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-1.5 py-0.2 rounded">
-                Mobile
+                Android
               </span>
             </div>
           </a>
@@ -74,14 +72,25 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
           ) : (
             <span className="text-xs text-slate-500">
-              On-Device Java Server Manager · Encrypted RCON Vault
+              Standalone Native TCP RCON · AES-256 Device Vault
             </span>
           )}
         </div>
 
-        {/* Zone 3: Header Actions: Vault, Gateway / Android Install, Add Server */}
+        {/* Zone 3: Header Actions */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Security Vault Button */}
+          {hasPinConfigured && onLockVault && (
+            <button
+              onClick={onLockVault}
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              title="Lock App with Master PIN"
+              aria-label="Lock Vault"
+            >
+              <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+              <span className="hidden sm:inline">Lock</span>
+            </button>
+          )}
+
           {onOpenVaultModal && (
             <button
               onClick={onOpenVaultModal}
@@ -94,33 +103,6 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {/* Gateway Button (shown when installed on Android or in native app) */}
-          {isPWAInstalled && onOpenGatewayModal && (
-            <button
-              onClick={onOpenGatewayModal}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-cyan-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-              title="Configure Live Server Gateway"
-              aria-label="Gateway Settings"
-            >
-              <Network className="w-4 h-4 text-cyan-400 shrink-0" />
-              <span className="hidden sm:inline">Gateway</span>
-            </button>
-          )}
-
-          {/* Android Install Button (only shown if NOT installed yet) */}
-          {!isPWAInstalled && onOpenAndroidModal && (
-            <button
-              onClick={onOpenAndroidModal}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
-              title="Android App Installation & APK Details"
-              aria-label="Android App"
-            >
-              <Smartphone className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span className="hidden sm:inline">Install App</span>
-            </button>
-          )}
-
-          {/* Add Server Button */}
           <button
             onClick={onOpenAddServer}
             className="flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] shadow-sm shadow-emerald-950"
@@ -134,4 +116,3 @@ export const Navbar: React.FC<NavbarProps> = ({
     </header>
   );
 };
-

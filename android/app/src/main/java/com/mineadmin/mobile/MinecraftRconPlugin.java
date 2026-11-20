@@ -1,0 +1,825 @@
+package com.mineadmin.mobile;
+
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.EOFException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.ConnectException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+@CapacitorPlugin(name = "MinecraftRcon")
+public class MinecraftRconPlugin extends Plugin {
+
+    private static final int CONNECT_TIMEOUT_MS = 4500;
+    private static final int READ_TIMEOUT_MS = 4500;
+    private static final int DRAIN_TIMEOUT_MS = 350;
+    private static final int MAX_LOG_HISTORY = 150;
+    private static final int PROTOCOL_VERSION = 767;
+
+    private static final int RCON_TYPE_RESPONSE = 0;
+    private static final int RCON_TYPE_COMMAND = 2;
+    private static final int RCON_TYPE_AUTH_RESPONSE = 2;
+    private static final int RCON_TYPE_AUTH = 3;
+
+    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool();
+    private static final ConcurrentHashMap<String, List<JSObject>> SERVER_LOGS = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, Boolean> WHITELIST_ENABLED_MAP = new ConcurrentHashMap<>();
+    private static final AtomicInteger REQ_COUNTER = new AtomicInteger(10);
+
+    private static final Map<String, String> MC_COLOR_CODES = new HashMap<>();
+    static {
+        MC_COLOR_CODES.put("black", "§0");
+        MC_COLOR_CODES.put("dark_blue", "§1");
+        MC_COLOR_CODES.put("dark_green", "§2");
+        MC_COLOR_CODES.put("dark_aqua", "§3");
+        MC_COLOR_CODES.put("dark_red", "§4");
+        MC_COLOR_CODES.put("dark_purple", "§5");
+        MC_COLOR_CODES.put("gold", "§6");
+        MC_COLOR_CODES.put("gray", "§7");
+        MC_COLOR_CODES.put("dark_gray", "§8");
+        MC_COLOR_CODES.put("blue", "§9");
+        MC_COLOR_CODES.put("green", "§a");
+        MC_COLOR_CODES.put("aqua", "§b");
+        MC_COLOR_CODES.put("red", "§c");
+        MC_COLOR_CODES.put("light_purple", "§d");
+        MC_COLOR_CODES.put("yellow", "§e");
+        MC_COLOR_CODES.put("white", "§f");
+    }
+
+    @PluginMethod
+    public void pingServer(PluginCall call) {
+        final String host = trimOrEmpty(call.getString("host"));
+        final int port = clampPort(call.getInt("port", 25565), 25565);
+
+        if (host.isEmpty()) {
+            JSObject err = new JSObject();
+            err.put("online", false);
+            err.put("error", "Server host address is required.");
+            call.resolve(err);
+            return;
+        }
+
+        EXECUTOR.execute(() -> {
+            JSObject result = performSlpPing(host, port);
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void executeRcon(PluginCall call) {
+        final String host = trimOrEmpty(call.getString("host"));
+        final int port = clampPort(call.getInt("port", 25575), 25575);
+        final String password = call.getString("password", "");
+        final String rawCommand = trimOrEmpty(call.getString("command"));
+        final String serverId = trimOrEmpty(call.getString("serverId"));
+
+        if (host.isEmpty() || rawCommand.isEmpty()) {
+            JSObject err = new JSObject();
+            err.put("success", false);
+            err.put("error", "Host and command are required.");
+            call.resolve(err);
+            return;
+        }
+
+        if (password == null || password.isEmpty()) {
+            JSObject err = new JSObject();
+            err.put("success", false);
+            err.put("error", "RCON password is not configured for this server.");
+            call.resolve(err);
+            return;
+        }
+
+        final String logKey = serverId.isEmpty() ? (host + ":" + port) : serverId;
+        final String cleanCmd = rawCommand.startsWith("/") ? rawCommand.substring(1).trim() : rawCommand;
+
+        EXECUTOR.execute(() -> {
+            appendLog(logKey, "COMMAND", "/" + cleanCmd, "admin");
+
+            try (RconSession session = new RconSession(host, port, password)) {
+                String response = session.sendCommand(cleanCmd);
+                String stripped = stripSectionCodes(response).trim();
+
+                if (stripped.toLowerCase(Locale.ROOT).contains("whitelist is now turned on")
+                        || stripped.toLowerCase(Locale.ROOT).contains("whitelist is already turned on")) {
+                    WHITELIST_ENABLED_MAP.put(logKey, true);
+                } else if (stripped.toLowerCase(Locale.ROOT).contains("whitelist is now turned off")
+                        || stripped.toLowerCase(Locale.ROOT).contains("whitelist is already turned off")) {
+                    WHITELIST_ENABLED_MAP.put(logKey, false);
+                }
+
+                String displayOutput = response != null ? response.trim() : "";
+                if (displayOutput.isEmpty()) {
+                    displayOutput = "Command executed (no output returned).";
+                    appendLog(logKey, "INFO", displayOutput, "server");
+                } else {
+                    String[] lines = displayOutput.split("\\r?\\n");
+                    for (String line : lines) {
+                        String trimmedLine = line.trim();
+                        if (!trimmedLine.isEmpty()) {
+                            String level = detectLogLevel(trimmedLine);
+                            appendLog(logKey, level, trimmedLine, "server");
+                        }
+                    }
+                }
+
+                JSObject res = new JSObject();
+                res.put("success", true);
+                res.put("response", displayOutput);
+                res.put("logs", getLogsArray(logKey));
+                call.resolve(res);
+            } catch (Exception e) {
+                String msg = friendlyNetworkError(e, host, port);
+                appendLog(logKey, "ERROR", msg, "server");
+
+                JSObject res = new JSObject();
+                res.put("success", false);
+                res.put("error", msg);
+                res.put("logs", getLogsArray(logKey));
+                call.resolve(res);
+            }
+        });
+    }
+
+    @PluginMethod
+    public void liveSync(PluginCall call) {
+        final String serverId = trimOrEmpty(call.getString("serverId"));
+        final String host = trimOrEmpty(call.getString("host"));
+        final int gamePort = clampPort(call.getInt("port", 25565), 25565);
+        final int rconPort = clampPort(call.getInt("rconPort", 25575), 25575);
+        final String rconPassword = call.getString("rconPassword", "");
+
+        if (host.isEmpty()) {
+            JSObject err = new JSObject();
+            err.put("error", "Host is required.");
+            call.resolve(err);
+            return;
+        }
+
+        final String logKey = serverId.isEmpty() ? (host + ":" + rconPort) : serverId;
+
+        EXECUTOR.execute(() -> {
+            JSArray playersArr = new JSArray();
+            JSArray whitelistArr = new JSArray();
+            boolean playersSynced = false;
+            boolean whitelistSynced = false;
+            boolean whitelistEnabled = WHITELIST_ENABLED_MAP.getOrDefault(logKey, true);
+            Double tpsValue = null;
+            Integer timeTicks = null;
+            String timeOfDay = null;
+
+            if (rconPassword != null && !rconPassword.isEmpty()) {
+                try (RconSession session = new RconSession(host, rconPort, rconPassword)) {
+                    // 1. Query online players via /list
+                    String listOut = stripSectionCodes(session.sendCommand("list"));
+                    List<String> onlineNames = parseListCommandOutput(listOut);
+                    for (String name : onlineNames) {
+                        JSObject player = new JSObject();
+                        player.put("uuid", "rcon-" + name.toLowerCase(Locale.ROOT));
+                        player.put("username", name);
+                        player.put("joinedAt", "Online");
+                        playersArr.put(player);
+                    }
+                    playersSynced = true;
+
+                    // 2. Query whitelist via /whitelist list
+                    try {
+                        String wlOut = stripSectionCodes(session.sendCommand("whitelist list"));
+                        List<String> wlNames = parseWhitelistOutput(wlOut);
+                        for (String name : wlNames) {
+                            whitelistArr.put(name);
+                        }
+                        whitelistSynced = true;
+                    } catch (Exception ignored) {
+                    }
+
+                    // 3. Query TPS (Paper/Spigot/Purpur)
+                    try {
+                        String tpsOut = stripSectionCodes(session.sendCommand("tps"));
+                        tpsValue = parseTpsOutput(tpsOut);
+                    } catch (Exception ignored) {
+                    }
+
+                    // 4. Query world daytime ticks
+                    try {
+                        String timeOut = stripSectionCodes(session.sendCommand("time query daytime"));
+                        timeTicks = parseTimeTicksOutput(timeOut);
+                        if (timeTicks != null) {
+                            timeOfDay = classifyTimeOfDay(timeTicks);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                } catch (Exception e) {
+                    // Fallback to SLP sample players if RCON is temporarily unreachable
+                    JSObject slp = performSlpPing(host, gamePort);
+                    if (slp.optBoolean("online", false)) {
+                        playersSynced = true;
+                        try {
+                            JSONArray samples = slp.optJSONArray("samplePlayers");
+                            if (samples != null) {
+                                for (int i = 0; i < samples.length(); i++) {
+                                    JSONObject sp = samples.getJSONObject(i);
+                                    JSObject p = new JSObject();
+                                    p.put("uuid", sp.optString("id", "slp-" + i));
+                                    p.put("username", sp.optString("name", "Player"));
+                                    p.put("joinedAt", "Online");
+                                    playersArr.put(p);
+                                }
+                            }
+                        } catch (JSONException ignored) {
+                        }
+                    }
+                }
+            } else {
+                // No RCON password configured: use SLP sample players
+                JSObject slp = performSlpPing(host, gamePort);
+                if (slp.optBoolean("online", false)) {
+                    playersSynced = true;
+                    try {
+                        JSONArray samples = slp.optJSONArray("samplePlayers");
+                        if (samples != null) {
+                            for (int i = 0; i < samples.length(); i++) {
+                                JSONObject sp = samples.getJSONObject(i);
+                                JSObject p = new JSObject();
+                                p.put("uuid", sp.optString("id", "slp-" + i));
+                                p.put("username", sp.optString("name", "Player"));
+                                p.put("joinedAt", "Online");
+                                playersArr.put(p);
+                            }
+                        }
+                    } catch (JSONException ignored) {
+                    }
+                }
+            }
+
+            JSObject result = new JSObject();
+            if (playersSynced) {
+                result.put("players", playersArr);
+            }
+            if (whitelistSynced) {
+                result.put("whitelist", whitelistArr);
+            }
+            result.put("whitelistEnabled", whitelistEnabled);
+            result.put("logs", getLogsArray(logKey));
+            if (tpsValue != null) {
+                result.put("tps", tpsValue);
+            }
+            if (timeTicks != null) {
+                result.put("timeTicks", timeTicks);
+                result.put("timeOfDay", timeOfDay);
+            }
+            call.resolve(result);
+        });
+    }
+
+    @PluginMethod
+    public void clearLogs(PluginCall call) {
+        final String serverId = trimOrEmpty(call.getString("serverId"));
+        if (!serverId.isEmpty()) {
+            SERVER_LOGS.remove(serverId);
+        }
+        JSObject res = new JSObject();
+        res.put("success", true);
+        call.resolve(res);
+    }
+
+    // =========================================================================
+    // MINECRAFT SERVER LIST PING (SLP 1.7+)
+    // =========================================================================
+
+    private JSObject performSlpPing(String host, int port) {
+        JSObject out = new JSObject();
+        long startNs = System.nanoTime();
+
+        try (Socket socket = new Socket()) {
+            socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
+            socket.setSoTimeout(READ_TIMEOUT_MS);
+
+            DataOutputStream dos = new DataOutputStream(socket.getOutputStream());
+            DataInputStream dis = new DataInputStream(socket.getInputStream());
+
+            // 1. Handshake Packet (0x00)
+            ByteArrayOutputStream handshakeBody = new ByteArrayOutputStream();
+            writeVarInt(handshakeBody, 0x00);
+            writeVarInt(handshakeBody, PROTOCOL_VERSION);
+            writeVarIntString(handshakeBody, host);
+            handshakeBody.write((port >> 8) & 0xFF);
+            handshakeBody.write(port & 0xFF);
+            writeVarInt(handshakeBody, 1); // Next state = Status (1)
+
+            byte[] handshakeBytes = handshakeBody.toByteArray();
+            writeVarInt(dos, handshakeBytes.length);
+            dos.write(handshakeBytes);
+
+            // 2. Status Request Packet (0x00)
+            writeVarInt(dos, 1);
+            dos.writeByte(0x00);
+            dos.flush();
+
+            // 3. Read Status Response Packet
+            int packetLen = readVarInt(dis);
+            if (packetLen <= 0) {
+                throw new IOException("Empty SLP response packet.");
+            }
+            int packetId = readVarInt(dis);
+            if (packetId != 0x00) {
+                throw new IOException("Unexpected SLP packet ID: " + packetId);
+            }
+
+            int jsonLen = readVarInt(dis);
+            if (jsonLen <= 0 || jsonLen > 1048576) {
+                throw new IOException("Invalid SLP JSON payload length: " + jsonLen);
+            }
+
+            byte[] jsonBytes = new byte[jsonLen];
+            dis.readFully(jsonBytes);
+            long responseMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
+
+            // 4. Optional SLP Ping/Pong packet for pure round-trip latency
+            long pingMs = responseMs;
+            try {
+                long pingStartNs = System.nanoTime();
+                ByteArrayOutputStream pingBody = new ByteArrayOutputStream();
+                writeVarInt(pingBody, 0x01);
+                long now = System.currentTimeMillis();
+                ByteBuffer bb = ByteBuffer.allocate(8);
+                bb.putLong(now);
+                pingBody.write(bb.array());
+                byte[] pingBytes = pingBody.toByteArray();
+                writeVarInt(dos, pingBytes.length);
+                dos.write(pingBytes);
+                dos.flush();
+
+                int pongLen = readVarInt(dis);
+                if (pongLen > 0) {
+                    int pongId = readVarInt(dis);
+                    if (pongId == 0x01) {
+                        byte[] pongPayload = new byte[8];
+                        dis.readFully(pongPayload);
+                        pingMs = Math.max(1L, (System.nanoTime() - pingStartNs) / 1_000_000L);
+                    }
+                }
+            } catch (Exception ignored) {
+                // Keep handshake/status latency if server closes after status JSON
+            }
+
+            String jsonString = new String(jsonBytes, StandardCharsets.UTF_8);
+            JSONObject statusJson = new JSONObject(jsonString);
+
+            String motd = "A Minecraft Server";
+            if (statusJson.has("description")) {
+                motd = extractMotd(statusJson.get("description"));
+            }
+
+            int playersOnline = 0;
+            int playersMax = 0;
+            JSArray samplePlayers = new JSArray();
+            if (statusJson.has("players") && !statusJson.isNull("players")) {
+                JSONObject playersObj = statusJson.getJSONObject("players");
+                playersOnline = playersObj.optInt("online", 0);
+                playersMax = playersObj.optInt("max", 0);
+                JSONArray sample = playersObj.optJSONArray("sample");
+                if (sample != null) {
+                    for (int i = 0; i < sample.length(); i++) {
+                        JSONObject sp = sample.optJSONObject(i);
+                        if (sp != null) {
+                            JSObject entry = new JSObject();
+                            entry.put("name", sp.optString("name", "Player"));
+                            entry.put("id", sp.optString("id", "slp-" + i));
+                            samplePlayers.put(entry);
+                        }
+                    }
+                }
+            }
+
+            String versionName = "Java Edition";
+            int protocol = PROTOCOL_VERSION;
+            if (statusJson.has("version") && !statusJson.isNull("version")) {
+                JSONObject verObj = statusJson.getJSONObject("version");
+                versionName = verObj.optString("name", "Java Edition");
+                protocol = verObj.optInt("protocol", PROTOCOL_VERSION);
+            }
+
+            out.put("online", true);
+            out.put("motd", motd);
+            out.put("pingMs", pingMs);
+            out.put("playersOnline", playersOnline);
+            out.put("playersMax", playersMax);
+            out.put("version", versionName);
+            out.put("protocol", protocol);
+            out.put("samplePlayers", samplePlayers);
+            if (statusJson.has("favicon") && !statusJson.isNull("favicon")) {
+                out.put("favicon", statusJson.optString("favicon"));
+            }
+            return out;
+
+        } catch (Exception e) {
+            out.put("online", false);
+            out.put("error", friendlyNetworkError(e, host, port));
+            return out;
+        }
+    }
+
+    private static String extractMotd(Object desc) {
+        if (desc == null || desc == JSONObject.NULL) {
+            return "";
+        }
+        if (desc instanceof String) {
+            return (String) desc;
+        }
+        if (desc instanceof JSONObject) {
+            JSONObject obj = (JSONObject) desc;
+            StringBuilder sb = new StringBuilder();
+
+            String color = obj.optString("color", "");
+            if (!color.isEmpty() && MC_COLOR_CODES.containsKey(color)) {
+                sb.append(MC_COLOR_CODES.get(color));
+            }
+            if (obj.optBoolean("bold", false)) sb.append("§l");
+            if (obj.optBoolean("italic", false)) sb.append("§o");
+            if (obj.optBoolean("underlined", false)) sb.append("§n");
+            if (obj.optBoolean("strikethrough", false)) sb.append("§m");
+            if (obj.optBoolean("obfuscated", false)) sb.append("§k");
+
+            String text = obj.optString("text", "");
+            if (!text.isEmpty()) {
+                sb.append(text);
+            } else if (obj.has("translate")) {
+                sb.append(obj.optString("translate", ""));
+            }
+
+            JSONArray extra = obj.optJSONArray("extra");
+            if (extra != null) {
+                for (int i = 0; i < extra.length(); i++) {
+                    sb.append(extractMotd(extra.opt(i)));
+                }
+            }
+            return sb.toString();
+        }
+        if (desc instanceof JSONArray) {
+            JSONArray arr = (JSONArray) desc;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < arr.length(); i++) {
+                sb.append(extractMotd(arr.opt(i)));
+            }
+            return sb.toString();
+        }
+        return String.valueOf(desc);
+    }
+
+    private static void writeVarInt(OutputStream out, int value) throws IOException {
+        int v = value;
+        while (true) {
+            if ((v & ~0x7F) == 0) {
+                out.write(v);
+                return;
+            }
+            out.write((v & 0x7F) | 0x80);
+            v >>>= 7;
+        }
+    }
+
+    private static void writeVarIntString(OutputStream out, String s) throws IOException {
+        byte[] bytes = s.getBytes(StandardCharsets.UTF_8);
+        writeVarInt(out, bytes.length);
+        out.write(bytes);
+    }
+
+    private static int readVarInt(InputStream in) throws IOException {
+        int numRead = 0;
+        int result = 0;
+        byte read;
+        do {
+            int r = in.read();
+            if (r == -1) {
+                throw new EOFException("Unexpected end of stream while reading VarInt.");
+            }
+            read = (byte) r;
+            int value = (read & 0x7F);
+            result |= (value << (7 * numRead));
+
+            numRead++;
+            if (numRead > 5) {
+                throw new IOException("VarInt is too big.");
+            }
+        } while ((read & 0x80) != 0);
+        return result;
+    }
+
+    // =========================================================================
+    // SOURCE RCON PROTOCOL SESSION
+    // =========================================================================
+
+    private static final class RconPacket {
+        final int requestId;
+        final int type;
+        final String payload;
+
+        RconPacket(int requestId, int type, String payload) {
+            this.requestId = requestId;
+            this.type = type;
+            this.payload = payload;
+        }
+    }
+
+    private static final class RconSession implements AutoCloseable {
+        private final Socket socket;
+        private final DataInputStream in;
+        private final OutputStream out;
+
+        RconSession(String host, int port, String password) throws IOException {
+            this.socket = new Socket();
+            this.socket.connect(new InetSocketAddress(host, port), CONNECT_TIMEOUT_MS);
+            this.socket.setSoTimeout(READ_TIMEOUT_MS);
+            this.in = new DataInputStream(this.socket.getInputStream());
+            this.out = this.socket.getOutputStream();
+            authenticate(password);
+        }
+
+        private void authenticate(String password) throws IOException {
+            int authId = REQ_COUNTER.incrementAndGet();
+            sendPacket(authId, RCON_TYPE_AUTH, password);
+
+            // Some RCON servers emit an empty type 0 packet before the type 2 auth response.
+            for (int attempts = 0; attempts < 4; attempts++) {
+                RconPacket pkt = readPacket();
+                if (pkt.type == RCON_TYPE_AUTH_RESPONSE) {
+                    if (pkt.requestId == -1 || pkt.requestId != authId) {
+                        throw new IOException("RCON authentication failed: Invalid RCON password.");
+                    }
+                    return;
+                }
+            }
+            throw new IOException("RCON authentication failed: No auth response received from server.");
+        }
+
+        String sendCommand(String command) throws IOException {
+            int cmdId = REQ_COUNTER.incrementAndGet();
+            int sentinelId = REQ_COUNTER.incrementAndGet();
+
+            socket.setSoTimeout(READ_TIMEOUT_MS);
+            sendPacket(cmdId, RCON_TYPE_COMMAND, command);
+            // Sentinel packet to cleanly detect end of multi-packet responses
+            sendPacket(sentinelId, RCON_TYPE_RESPONSE, "");
+
+            StringBuilder combined = new StringBuilder();
+            boolean receivedAny = false;
+
+            while (true) {
+                try {
+                    RconPacket pkt = readPacket();
+                    if (pkt.requestId == sentinelId) {
+                        break;
+                    }
+                    if (pkt.requestId == cmdId) {
+                        receivedAny = true;
+                        combined.append(pkt.payload);
+                        // Once the first payload packet arrives, drain remaining fragments quickly
+                        socket.setSoTimeout(DRAIN_TIMEOUT_MS);
+                    }
+                } catch (SocketTimeoutException timeout) {
+                    if (receivedAny) {
+                        break;
+                    }
+                    throw timeout;
+                }
+            }
+            socket.setSoTimeout(READ_TIMEOUT_MS);
+            return combined.toString();
+        }
+
+        private void sendPacket(int requestId, int type, String payload) throws IOException {
+            byte[] payloadBytes = (payload != null ? payload : "").getBytes(StandardCharsets.UTF_8);
+            int bodyLength = 4 + 4 + payloadBytes.length + 2;
+
+            ByteBuffer buffer = ByteBuffer.allocate(4 + bodyLength).order(ByteOrder.LITTLE_ENDIAN);
+            buffer.putInt(bodyLength);
+            buffer.putInt(requestId);
+            buffer.putInt(type);
+            buffer.put(payloadBytes);
+            buffer.put((byte) 0x00);
+            buffer.put((byte) 0x00);
+
+            out.write(buffer.array());
+            out.flush();
+        }
+
+        private RconPacket readPacket() throws IOException {
+            byte[] lenBytes = new byte[4];
+            in.readFully(lenBytes);
+            int length = ByteBuffer.wrap(lenBytes).order(ByteOrder.LITTLE_ENDIAN).getInt();
+
+            if (length < 10 || length > 1048576) {
+                throw new IOException("Invalid RCON packet length: " + length);
+            }
+
+            byte[] body = new byte[length];
+            in.readFully(body);
+            ByteBuffer bb = ByteBuffer.wrap(body).order(ByteOrder.LITTLE_ENDIAN);
+            int reqId = bb.getInt();
+            int type = bb.getInt();
+            int payloadLen = Math.max(0, length - 10);
+            String payload = new String(body, 8, payloadLen, StandardCharsets.UTF_8);
+            return new RconPacket(reqId, type, payload);
+        }
+
+        @Override
+        public void close() {
+            try {
+                socket.close();
+            } catch (IOException ignored) {
+            }
+        }
+    }
+
+    // =========================================================================
+    // PARSERS & LOG BUFFER HELPERS
+    // =========================================================================
+
+    private static List<String> parseListCommandOutput(String output) {
+        List<String> players = new ArrayList<>();
+        if (output == null || output.isEmpty()) return players;
+
+        int colonIdx = output.lastIndexOf(':');
+        if (colonIdx == -1 || colonIdx == output.length() - 1) return players;
+
+        String tail = output.substring(colonIdx + 1).trim();
+        if (tail.isEmpty()) return players;
+
+        String[] parts = tail.split(",");
+        for (String part : parts) {
+            String clean = part.trim();
+            if (!clean.isEmpty() && !clean.equalsIgnoreCase("none")) {
+                players.add(clean);
+            }
+        }
+        return players;
+    }
+
+    private static List<String> parseWhitelistOutput(String output) {
+        List<String> entries = new ArrayList<>();
+        if (output == null || output.isEmpty()) return entries;
+        if (output.toLowerCase(Locale.ROOT).contains("there are no whitelisted players")) {
+            return entries;
+        }
+
+        int colonIdx = output.lastIndexOf(':');
+        if (colonIdx == -1 || colonIdx == output.length() - 1) return entries;
+
+        String tail = output.substring(colonIdx + 1).trim();
+        if (tail.isEmpty()) return entries;
+
+        String[] parts = tail.split(",");
+        for (String part : parts) {
+            String clean = part.trim();
+            if (!clean.isEmpty()) {
+                entries.add(clean);
+            }
+        }
+        return entries;
+    }
+
+    private static Double parseTpsOutput(String output) {
+        if (output == null || output.isEmpty()) return null;
+        String lower = output.toLowerCase(Locale.ROOT);
+        if (lower.contains("unknown") || lower.contains("incomplete command")) {
+            return null;
+        }
+        int colonIdx = output.indexOf(':');
+        String target = colonIdx >= 0 ? output.substring(colonIdx + 1) : output;
+        Matcher m = Pattern.compile("\\*?(\\d+(?:\\.\\d+)?)").matcher(target);
+        if (m.find()) {
+            try {
+                double val = Double.parseDouble(m.group(1));
+                return Math.min(20.0, Math.max(0.0, val));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static Integer parseTimeTicksOutput(String output) {
+        if (output == null || output.isEmpty()) return null;
+        Matcher m = Pattern.compile("the time is\\s+(\\d+)", Pattern.CASE_INSENSITIVE).matcher(output);
+        if (m.find()) {
+            try {
+                return Integer.parseInt(m.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static String classifyTimeOfDay(int ticks) {
+        int t = ticks % 24000;
+        if (t < 4000) return "day";
+        if (t < 11000) return "noon";
+        if (t < 13000) return "sunset";
+        if (t < 17000) return "night";
+        if (t < 22000) return "midnight";
+        return "day";
+    }
+
+    private static String stripSectionCodes(String text) {
+        if (text == null) return "";
+        return text.replaceAll("§[0-9a-fk-orA-FK-OR]", "");
+    }
+
+    private static String detectLogLevel(String line) {
+        String lower = stripSectionCodes(line).toLowerCase(Locale.ROOT);
+        if (lower.contains("error") || lower.contains("failed") || lower.contains("unknown or incomplete") || lower.contains("incorrect argument")) {
+            return "ERROR";
+        }
+        if (lower.contains("warn") || lower.contains("cannot")) {
+            return "WARN";
+        }
+        return "INFO";
+    }
+
+    private static void appendLog(String serverKey, String level, String text, String source) {
+        List<JSObject> logs = SERVER_LOGS.computeIfAbsent(serverKey, k -> Collections.synchronizedList(new ArrayList<>()));
+        String timestamp = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+
+        JSObject entry = new JSObject();
+        entry.put("id", "native_" + System.currentTimeMillis() + "_" + REQ_COUNTER.incrementAndGet());
+        entry.put("timestamp", timestamp);
+        entry.put("level", level);
+        entry.put("text", text);
+        entry.put("source", source);
+
+        synchronized (logs) {
+            logs.add(entry);
+            while (logs.size() > MAX_LOG_HISTORY) {
+                logs.remove(0);
+            }
+        }
+    }
+
+    private static JSArray getLogsArray(String serverKey) {
+        JSArray arr = new JSArray();
+        List<JSObject> logs = SERVER_LOGS.get(serverKey);
+        if (logs == null) return arr;
+        synchronized (logs) {
+            for (JSObject log : logs) {
+                arr.put(log);
+            }
+        }
+        return arr;
+    }
+
+    private static String trimOrEmpty(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    private static int clampPort(Integer port, int fallback) {
+        if (port == null || port < 1 || port > 65535) return fallback;
+        return port;
+    }
+
+    private static String friendlyNetworkError(Exception e, String host, int port) {
+        if (e instanceof UnknownHostException) {
+            return "Could not resolve hostname \"" + host + "\". Check the IP/domain and network connection.";
+        }
+        if (e instanceof SocketTimeoutException) {
+            return "Connection to " + host + ":" + port + " timed out. Check firewall/port forwarding.";
+        }
+        if (e instanceof ConnectException) {
+            return "Connection refused at " + host + ":" + port + ". Verify the server is running and the port is open.";
+        }
+        String msg = e.getMessage();
+        return (msg != null && !msg.trim().isEmpty()) ? msg : ("Network error reaching " + host + ":" + port);
+    }
+}

@@ -9,27 +9,28 @@ import {
   Download,
   Upload,
   AlertCircle,
-  HelpCircle,
   Eye,
   EyeOff,
-  Smartphone,
   Lock,
   Users,
-  Network,
+  Cpu,
+  KeyRound,
 } from 'lucide-react';
 import { MinecraftServer, ConnectedPlayer, DestructiveCommandCheck } from './types/minecraft';
 import {
   loadServers,
   saveServers,
-  syncServersToBackend,
-  fetchServersFromBackend,
   loadHideSandbox,
   saveHideSandbox,
 } from './utils/storage';
 import { checkDestructiveCommand } from './utils/destructiveGuard';
-import { decryptSecret, isEncryptedSecret } from './utils/cryptoVault';
+import {
+  decryptSecret,
+  isEncryptedSecret,
+  hasMasterPin,
+  verifyMasterPin,
+} from './utils/cryptoVault';
 import { safePostApi } from './utils/apiClient';
-import { usePWAInstall } from './hooks/usePWAInstall';
 
 import { Navbar } from './components/Navbar';
 import { ServerCard } from './components/ServerCard';
@@ -38,9 +39,7 @@ import { DestructiveConfirmModal } from './components/DestructiveConfirmModal';
 import { PlayerActionModal } from './components/PlayerActionModal';
 import { ServerModal } from './components/ServerModal';
 import { BroadcastModal } from './components/BroadcastModal';
-import { AndroidInstallModal } from './components/AndroidInstallModal';
 import { VaultSecurityModal } from './components/VaultSecurityModal';
-import { GatewaySettingsModal } from './components/GatewaySettingsModal';
 
 export default function App() {
   const [servers, setServers] = useState<MinecraftServer[]>([]);
@@ -48,13 +47,14 @@ export default function App() {
   const [selectedServerTab, setSelectedServerTab] = useState<string>('overview');
   const [hideSandbox, setHideSandbox] = useState<boolean>(() => loadHideSandbox());
 
-  // PWA & Android Installation
-  const { isInstallable, isInstalled, promptInstall } = usePWAInstall();
-  const [isAndroidModalOpen, setIsAndroidModalOpen] = useState(false);
-  const [isVaultModalOpen, setIsVaultModalOpen] = useState(false);
-  const [isGatewayModalOpen, setIsGatewayModalOpen] = useState(false);
+  // Master PIN Vault Lock State
+  const [hasPinConfigured, setHasPinConfigured] = useState<boolean>(() => hasMasterPin());
+  const [isVaultLocked, setIsVaultLocked] = useState<boolean>(() => hasMasterPin());
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
 
   // Modals
+  const [isVaultModalOpen, setIsVaultModalOpen] = useState(false);
   const [isAddServerOpen, setIsAddServerOpen] = useState(false);
   const [editingServer, setEditingServer] = useState<MinecraftServer | null>(null);
   const [selectedPlayer, setSelectedPlayer] = useState<ConnectedPlayer | null>(null);
@@ -70,21 +70,10 @@ export default function App() {
   const [refreshingServers, setRefreshingServers] = useState<Record<string, boolean>>({});
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
 
-  // Load servers on mount: instant local cache + background backend sync
+  // Load servers purely from encrypted on-device storage
   useEffect(() => {
     const loaded = loadServers();
     setServers(loaded);
-
-    // Sync with persistent backend storage
-    fetchServersFromBackend().then((remoteServers) => {
-      if (remoteServers && remoteServers.length > 0) {
-        setServers(remoteServers);
-        saveServers(remoteServers);
-      } else if (loaded && loaded.length > 0) {
-        // If backend is fresh, seed backend with local servers
-        syncServersToBackend(loaded);
-      }
-    });
   }, []);
 
   const showFeedback = (msg: string) => {
@@ -92,7 +81,19 @@ export default function App() {
     setTimeout(() => setActionFeedback(null), 3000);
   };
 
-  // Ping a server (using safePostApi for APK and Web safety)
+  const handleUnlockVault = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinError(null);
+    const valid = await verifyMasterPin(pinInput.trim());
+    if (valid) {
+      setIsVaultLocked(false);
+      setPinInput('');
+    } else {
+      setPinError('Incorrect Master PIN. Try again.');
+    }
+  };
+
+  // Ping a server (native Android TCP SLP or on-device Sandbox)
   const handlePingServer = async (server: MinecraftServer) => {
     setRefreshingServers((prev) => ({ ...prev, [server.id]: true }));
     try {
@@ -103,7 +104,7 @@ export default function App() {
         serverId: server.id,
       });
 
-      if (data && !data.error) {
+      if (data) {
         setServers((prevServers) => {
           const updatedServers = prevServers.map((s) => {
             if (s.id === server.id) {
@@ -120,12 +121,21 @@ export default function App() {
           });
 
           saveServers(updatedServers);
-          syncServersToBackend(updatedServers);
           return updatedServers;
         });
 
         if (selectedServer?.id === server.id) {
-          setSelectedServer((prev) => (prev ? { ...prev, cachedStatus: data } : null));
+          setSelectedServer((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  cachedStatus: {
+                    ...prev.cachedStatus,
+                    ...data,
+                  },
+                }
+              : null
+          );
         }
       }
     } catch (err) {
@@ -195,7 +205,6 @@ export default function App() {
         ? prevServers.map((s) => (s.id === server.id ? server : s))
         : [...prevServers, server];
       saveServers(updated);
-      syncServersToBackend(updated);
       return updated;
     });
 
@@ -210,7 +219,6 @@ export default function App() {
     setServers((prevServers) => {
       const updated = prevServers.filter((s) => s.id !== serverId);
       saveServers(updated);
-      syncServersToBackend(updated);
       return updated;
     });
 
@@ -251,34 +259,88 @@ export default function App() {
     reader.readAsText(file);
   };
 
+  // Master PIN Lock Screen Overlay
+  if (isVaultLocked) {
+    return (
+      <div className="min-h-[100dvh] bg-[#090d10] text-slate-100 flex items-center justify-center p-5 font-sans">
+        <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-5">
+          <div className="flex flex-col items-center text-center space-y-2">
+            <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <KeyRound className="w-7 h-7" />
+            </div>
+            <h1 className="text-xl font-bold text-white">MineAdmin Vault Locked</h1>
+            <p className="text-xs text-slate-400">
+              Enter your Master PIN to unlock your encrypted RCON server credentials.
+            </p>
+          </div>
+
+          <form onSubmit={handleUnlockVault} className="space-y-3">
+            <input
+              type="password"
+              inputMode="numeric"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder="Enter Master PIN"
+              maxLength={8}
+              autoFocus
+              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-center text-base font-mono tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              required
+            />
+
+            {pinError && (
+              <div className="p-2.5 rounded-xl bg-red-950/40 border border-red-800/60 text-red-300 text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                <span>{pinError}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-semibold transition-all active:scale-[0.98] shadow-lg shadow-emerald-950"
+            >
+              Unlock Vault
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#090d10] text-slate-100 flex flex-col font-sans selection:bg-emerald-500/30 selection:text-emerald-300">
+    <div className="h-[100dvh] bg-[#090d10] text-slate-100 flex flex-col font-sans overflow-hidden selection:bg-emerald-500/30 selection:text-emerald-300">
       {/* Top Bar Navigation */}
       <Navbar
         selectedServer={selectedServer}
-        onSelectServer={setSelectedServer}
+        onSelectServer={(s) => {
+          setSelectedServer(s);
+          if (!s) setSelectedServerTab('overview');
+        }}
         onOpenAddServer={() => setIsAddServerOpen(true)}
-        onOpenAndroidModal={() => setIsAndroidModalOpen(true)}
         onOpenVaultModal={() => setIsVaultModalOpen(true)}
-        onOpenGatewayModal={() => setIsGatewayModalOpen(true)}
-        isPWAInstalled={isInstalled}
+        hasPinConfigured={hasPinConfigured}
+        onLockVault={() => setIsVaultLocked(true)}
       />
 
       {/* Floating Action Feedback Toast */}
       {actionFeedback && (
-        <div className="fixed bottom-5 right-5 z-50 bg-slate-900 border border-emerald-500/40 text-emerald-300 px-4 py-2.5 rounded-xl shadow-xl text-xs font-mono flex items-center gap-2 animate-fade-in">
+        <div className="fixed bottom-16 md:bottom-5 right-4 z-50 bg-slate-900 border border-emerald-500/40 text-emerald-300 px-4 py-2.5 rounded-xl shadow-xl text-xs font-mono flex items-center gap-2 animate-fade-in">
           <Check className="w-4 h-4 text-emerald-400" />
           <span>{actionFeedback}</span>
         </div>
       )}
 
       {/* Main View Router */}
-      <main className="flex-1 w-full pb-20 md:pb-8">
+      <main
+        className={`flex-1 min-h-0 w-full flex flex-col ${
+          selectedServer && selectedServerTab === 'console' ? 'overflow-hidden' : 'overflow-y-auto'
+        }`}
+      >
         {selectedServer ? (
           /* Drill-Down Server Management Screen */
           <ServerDetailView
             server={selectedServer}
             defaultTab={selectedServerTab}
+            onTabChange={setSelectedServerTab}
             onExecuteCommand={handleExecuteCommand}
             onTriggerDestructiveCommand={handleTriggerDestructiveCommand}
             onSelectPlayer={(p) => setSelectedPlayer(p)}
@@ -289,7 +351,7 @@ export default function App() {
           />
         ) : (
           /* Multi-Server Overview Dashboard */
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-6">
             {/* On-Device & Security Status Strip */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div
@@ -313,42 +375,28 @@ export default function App() {
                 <Lock className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 transition-colors" />
               </div>
 
-              <div
-                onClick={() => (isInstalled ? setIsGatewayModalOpen(true) : setIsAndroidModalOpen(true))}
-                className="p-3 bg-slate-900/70 hover:bg-slate-900 border border-slate-800 hover:border-cyan-500/40 rounded-2xl flex items-center justify-between cursor-pointer transition-all group"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400 group-hover:scale-105 transition-transform">
-                    {isInstalled ? <Network className="w-4 h-4" /> : <Smartphone className="w-4 h-4" />}
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <span>{isInstalled ? 'API Gateway' : 'Android Standalone'}</span>
-                      {isInstalled && (
-                        <span className="text-[10px] text-emerald-400 font-mono bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-800/60">
-                          Bridge Ready
-                        </span>
-                      )}
-                    </h4>
-                    <p className="text-[11px] text-slate-400">
-                      {isInstalled ? 'Configure live RCON gateway endpoint' : 'Install to Home Screen'}
-                    </p>
-                  </div>
+              <div className="p-3 bg-slate-900/70 border border-slate-800 rounded-2xl flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">
+                  <Terminal className="w-4 h-4" />
                 </div>
-                {isInstalled ? (
-                  <Network className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-400 transition-colors" />
-                ) : (
-                  <Download className="w-3.5 h-3.5 text-slate-500 group-hover:text-cyan-400 transition-colors" />
-                )}
+                <div>
+                  <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <span>Native Android TCP RCON</span>
+                    <span className="text-[10px] text-cyan-400 font-mono bg-cyan-950/60 px-1.5 py-0.2 rounded border border-cyan-800/60">
+                      Direct
+                    </span>
+                  </h4>
+                  <p className="text-[11px] text-slate-400">Raw SLP & Source RCON directly from device</p>
+                </div>
               </div>
 
               <div className="p-3 bg-slate-900/70 border border-slate-800 rounded-2xl flex items-center gap-2.5">
                 <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400">
-                  <Server className="w-4 h-4" />
+                  <Cpu className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white">100% On-Device Operation</h4>
-                  <p className="text-[11px] text-slate-400">Zero cloud database, zero external compute</p>
+                  <h4 className="text-xs font-bold text-white">100% Zero-Cloud Storage</h4>
+                  <p className="text-[11px] text-slate-400">All configs, logs & keys stay on your phone</p>
                 </div>
               </div>
             </div>
@@ -491,7 +539,7 @@ export default function App() {
                       server={server}
                       onSelect={(s, tab) => {
                         setSelectedServer(s);
-                        if (tab) setSelectedServerTab(tab);
+                        setSelectedServerTab(tab || 'overview');
                       }}
                       onRefresh={handlePingServer}
                       onEdit={(s) => setEditingServer(s)}
@@ -511,14 +559,13 @@ export default function App() {
                   <strong className="text-slate-200">Destructive Command Safety Active:</strong> High-risk commands like <code className="text-emerald-400">/stop</code>, <code className="text-emerald-400">/op</code>, and <code className="text-emerald-400">/ban</code> require explicit two-step confirmation prompts before executing.
                 </span>
               </div>
-              <span className="text-[11px] text-slate-500 font-mono">MineAdmin v1.2.0</span>
+              <span className="text-[11px] text-slate-500 font-mono">MineAdmin Android v1.3.0</span>
             </div>
           </div>
         )}
       </main>
 
       {/* Modals & Dialogs */}
-      {/* 1. Destructive Command Safety Guard Modal */}
       {destructivePrompt && (
         <DestructiveConfirmModal
           check={destructivePrompt.check}
@@ -528,7 +575,6 @@ export default function App() {
         />
       )}
 
-      {/* 2. Player Moderation Drawer */}
       {selectedPlayer && (
         <PlayerActionModal
           player={selectedPlayer}
@@ -541,7 +587,6 @@ export default function App() {
         />
       )}
 
-      {/* 3. Server Add/Edit Modal */}
       {(isAddServerOpen || editingServer) && (
         <ServerModal
           initialServer={editingServer}
@@ -554,7 +599,6 @@ export default function App() {
         />
       )}
 
-      {/* 4. Broadcast Modal */}
       {isBroadcastOpen && (
         <BroadcastModal
           onClose={() => setIsBroadcastOpen(false)}
@@ -562,38 +606,25 @@ export default function App() {
         />
       )}
 
-      {/* 5. Android App Install & Packaging Modal */}
-      {isAndroidModalOpen && (
-        <AndroidInstallModal
-          onClose={() => setIsAndroidModalOpen(false)}
-          onPromptInstall={promptInstall}
-          isInstallable={isInstallable}
-          isInstalled={isInstalled}
-        />
-      )}
-
-      {/* 6. Hardware Cryptographic Security Vault Modal */}
       {isVaultModalOpen && (
         <VaultSecurityModal
           onClose={() => setIsVaultModalOpen(false)}
           servers={servers}
+          onPinUpdated={() => setHasPinConfigured(hasMasterPin())}
+          onLockVault={() => setIsVaultLocked(true)}
         />
       )}
 
-      {/* 7. Bridge Gateway Modal */}
-      {isGatewayModalOpen && (
-        <GatewaySettingsModal
-          onClose={() => setIsGatewayModalOpen(false)}
-        />
-      )}
-
-      {/* Mobile Android Bottom Navigation Dock */}
+      {/* Mobile Android Bottom Navigation Dock (flex shrink-0 so it never overlaps console input) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 border-t border-slate-800/90 backdrop-blur-lg px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-2xl"
+        className="md:hidden shrink-0 z-40 bg-slate-950/95 border-t border-slate-800/90 backdrop-blur-lg px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] flex items-center justify-around shadow-2xl"
       >
         <button
-          onClick={() => setSelectedServer(null)}
+          onClick={() => {
+            setSelectedServer(null);
+            setSelectedServerTab('overview');
+          }}
           className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-[10px] font-medium transition-colors ${
             selectedServer === null ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'
           }`}
@@ -632,26 +663,7 @@ export default function App() {
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
           <span>Vault</span>
         </button>
-
-        {isInstalled ? (
-          <button
-            onClick={() => setIsGatewayModalOpen(true)}
-            className="flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-[10px] font-medium text-slate-400 hover:text-cyan-400 transition-colors"
-          >
-            <Network className="w-4 h-4 text-cyan-400" />
-            <span>Gateway</span>
-          </button>
-        ) : (
-          <button
-            onClick={() => setIsAndroidModalOpen(true)}
-            className="flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-[10px] font-medium text-slate-400 hover:text-cyan-400 transition-colors"
-          >
-            <Smartphone className="w-4 h-4 text-cyan-400" />
-            <span>Install</span>
-          </button>
-        )}
       </nav>
     </div>
   );
 }
-
