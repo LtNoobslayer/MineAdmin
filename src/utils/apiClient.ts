@@ -28,9 +28,20 @@ export interface MinecraftRconPluginInterface {
     rconPassword?: string;
   }): Promise<any>;
   clearLogs(options: { serverId: string }): Promise<{ success: boolean }>;
+  exportConfigFile(options: {
+    filename: string;
+    content: string;
+  }): Promise<{ saved: boolean; cancelled?: boolean; error?: string }>;
 }
 
 const MinecraftRcon = registerPlugin<MinecraftRconPluginInterface>('MinecraftRcon');
+
+export async function exportConfigNative(
+  filename: string,
+  content: string
+): Promise<{ saved: boolean; cancelled?: boolean; error?: string }> {
+  return MinecraftRcon.exportConfigFile({ filename, content });
+}
 
 export interface HostCandidate {
   host: string;
@@ -248,6 +259,7 @@ interface SandboxState {
   timeOfDay: 'day' | 'noon' | 'sunset' | 'night' | 'midnight';
   timeTicks: number;
   whitelistEnabled: boolean;
+  daylightCycle: boolean;
   worldSpawn: { x: number; y: number; z: number };
   whitelist: string[];
   players: ConnectedPlayer[];
@@ -270,6 +282,7 @@ const localSandboxState: SandboxState = {
   timeOfDay: 'noon',
   timeTicks: 6000,
   whitelistEnabled: true,
+  daylightCycle: true,
   worldSpawn: { x: 140, y: 68, z: -200 },
   whitelist: ['Steve', 'Alex', 'EnderGamer99', 'DiamondMiner', 'RedstoneCrafter', 'NetherWalker', 'PixelMaster'],
   players: [
@@ -395,6 +408,37 @@ function processClientSandboxCommand(command: string) {
       output = `${root === 'ban' ? 'Banned' : 'Kicked'} ${target || 'player'}`;
       break;
     }
+    case 'gamerule': {
+      const rule = parts[1];
+      const val = parts[2]?.toLowerCase();
+      if (rule === 'doDaylightCycle') {
+        if (val === 'true' || val === 'false') {
+          localSandboxState.daylightCycle = val === 'true';
+          output = `Gamerule doDaylightCycle is now set to: ${localSandboxState.daylightCycle}`;
+        } else {
+          output = `Gamerule doDaylightCycle is currently set to: ${localSandboxState.daylightCycle}`;
+        }
+      } else {
+        output = val ? `Gamerule ${rule} is now set to: ${val}` : `Queried gamerule ${rule || ''}`;
+      }
+      break;
+    }
+    case 'effect': {
+      const sub = parts[1]?.toLowerCase();
+      const target = parts[2];
+      const effectName = parts[3]?.toLowerCase() || '';
+      if (sub === 'give' && target) {
+        const found = localSandboxState.players.find((p) => p.username.toLowerCase() === target.toLowerCase());
+        if (found) {
+          if (effectName.includes('instant_health')) found.health = 20;
+          if (effectName.includes('saturation')) found.food = 20;
+        }
+        output = `Applied effect ${effectName || 'status'} to ${target}`;
+      } else {
+        output = `Executed: /${cleanCmd}`;
+      }
+      break;
+    }
     case 'save-all':
       output = 'Saved the game';
       break;
@@ -469,6 +513,7 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
         players: [...localSandboxState.players],
         whitelist: [...localSandboxState.whitelist],
         whitelistEnabled: localSandboxState.whitelistEnabled,
+        daylightCycle: localSandboxState.daylightCycle,
         logs: [...localSandboxState.logs],
         worldSpawn: localSandboxState.worldSpawn,
         tps: localSandboxState.tps,

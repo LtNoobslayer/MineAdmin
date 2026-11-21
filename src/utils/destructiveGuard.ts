@@ -6,6 +6,7 @@ interface Rule {
   getWarning: (match: RegExpMatchArray) => string;
   impactLevel: 'CRITICAL' | 'HIGH';
   getTarget?: (match: RegExpMatchArray) => string;
+  requireDoubleConfirm?: boolean;
 }
 
 const DESTRUCTIVE_RULES: Rule[] = [
@@ -33,6 +34,7 @@ const DESTRUCTIVE_RULES: Rule[] = [
     getWarning: (m) => `Grants "${m[1]}" full server operator privileges, giving them unrestricted console access and administrative powers.`,
     impactLevel: 'CRITICAL',
     getTarget: (m) => m[1],
+    requireDoubleConfirm: true,
   },
   {
     pattern: /^\/?deop\s+([a-zA-Z0-9_]{1,16})/i,
@@ -75,6 +77,16 @@ const DESTRUCTIVE_RULES: Rule[] = [
     impactLevel: 'CRITICAL',
   },
   {
+    pattern: /^\/?clear(?:\s+(\S+))?\b/i,
+    title: 'Clear Player Inventory',
+    getWarning: (m) =>
+      m[1]
+        ? `Permanently removes all items and equipment from "${m[1]}"'s inventory without recovery.`
+        : 'Permanently clears inventory items without recovery.',
+    impactLevel: 'HIGH',
+    getTarget: (m) => m[1] || '',
+  },
+  {
     pattern: /^\/?whitelist\s+off\b/i,
     title: 'Disable Whitelist Protection',
     getWarning: () => 'Disables whitelist security! Any player with a valid Minecraft account will be allowed to join.',
@@ -102,6 +114,7 @@ export function checkDestructiveCommand(commandText: string): DestructiveCommand
         warning: rule.getWarning(match),
         impactLevel: rule.impactLevel,
         targetEntity: rule.getTarget ? rule.getTarget(match) : undefined,
+        requireDoubleConfirm: rule.requireDoubleConfirm,
       };
     }
   }

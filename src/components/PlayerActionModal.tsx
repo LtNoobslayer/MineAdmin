@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Heart, Shield, Compass, Sparkles, UserMinus, Ban, Crown, Gift, Trash, User } from 'lucide-react';
+import { X, Heart, HeartPulse, Drumstick, Shield, Compass, UserMinus, Ban, Crown, Trash, User } from 'lucide-react';
 import { ConnectedPlayer } from '../types/minecraft';
 
 interface PlayerActionModalProps {
@@ -222,26 +222,27 @@ export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
             </button>
 
             <button
-              onClick={() => onExecuteCommand(`/give ${player.username} minecraft:diamond 64`)}
+              onClick={() => onExecuteCommand(`/effect give ${player.username} minecraft:instant_health 1 10 true`)}
               className="py-2.5 px-3 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl text-xs font-medium text-slate-200 flex items-center gap-2 transition-colors active:scale-[0.98]"
             >
-              <Gift className="w-3.5 h-3.5 text-blue-400" />
-              <span>Give 64 Diamonds</span>
+              <HeartPulse className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+              <span>Heal Player</span>
             </button>
 
             <button
-              onClick={() => onExecuteCommand(`/give ${player.username} minecraft:elytra 1`)}
+              onClick={() => onExecuteCommand(`/effect give ${player.username} minecraft:saturation 1 10 true`)}
               className="py-2.5 px-3 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl text-xs font-medium text-slate-200 flex items-center gap-2 transition-colors active:scale-[0.98]"
             >
-              <Sparkles className="w-3.5 h-3.5 text-purple-400" />
-              <span>Give Elytra</span>
+              <Drumstick className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <span>Feed Player</span>
             </button>
 
             <button
               onClick={() => onExecuteCommand(`/clear ${player.username}`)}
-              className="py-2.5 px-3 bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 rounded-xl text-xs font-medium text-amber-300 flex items-center gap-2 transition-colors active:scale-[0.98]"
+              className="py-2.5 px-3 bg-amber-950/35 hover:bg-amber-900/50 border border-amber-800/50 rounded-xl text-xs font-medium text-amber-300 flex items-center gap-2 transition-colors active:scale-[0.98]"
+              title="Clears player's inventory (Safety Guard confirmation required)"
             >
-              <Trash className="w-3.5 h-3.5 text-amber-400" />
+              <Trash className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>Clear Inventory</span>
             </button>
           </div>

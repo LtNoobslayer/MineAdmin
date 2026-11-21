@@ -101,6 +101,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     logs: ConsoleLogEntry[];
     whitelist: string[];
     whitelistEnabled: boolean;
+    daylightCycle: boolean | null;
     worldSpawn?: { x: number; y: number; z: number } | null;
     tps?: number | null;
     timeTicks?: number | null;
@@ -110,6 +111,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     logs: [],
     whitelist: [],
     whitelistEnabled: true,
+    daylightCycle: null,
     worldSpawn: server.worldSpawn || server.cachedStatus?.worldSpawn || null,
     tps: server.cachedStatus?.tps || null,
     timeTicks: server.cachedStatus?.timeTicks || null,
@@ -155,6 +157,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
           players: Array.isArray(data.players) ? data.players : prev.players,
           whitelist: Array.isArray(data.whitelist) ? data.whitelist : prev.whitelist,
           whitelistEnabled: data.whitelistEnabled !== undefined ? data.whitelistEnabled : prev.whitelistEnabled,
+          daylightCycle: data.daylightCycle !== undefined ? data.daylightCycle : prev.daylightCycle,
           logs: Array.isArray(data.logs) && data.logs.length > 0 ? data.logs : prev.logs,
           worldSpawn: data.worldSpawn !== undefined ? data.worldSpawn : prev.worldSpawn,
           tps: data.tps !== undefined ? data.tps : prev.tps,
@@ -1238,44 +1241,19 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   destructive: false,
                 },
                 {
-                  label: 'Keep Inventory True',
-                  cmd: '/gamerule keepInventory true',
-                  desc: 'Prevent players from dropping gear on death',
-                  destructive: false,
-                },
-                {
                   label: 'Broadcast Restart Notice',
                   cmd: '/say [NOTICE] Server will restart in 5 minutes for scheduled maintenance.',
                   desc: 'Send a polite restart warning to all players',
                   destructive: false,
                 },
-                {
-                  label: 'Reload Plugins',
-                  cmd: '/reload confirm',
-                  desc: 'Reload config files (Protected by Safety Guard)',
-                  destructive: true,
-                },
-                {
-                  label: 'Stop Minecraft Server',
-                  cmd: '/stop',
-                  desc: 'Halt the server process (Protected by Safety Guard)',
-                  destructive: true,
-                },
               ].map((macro, idx) => (
                 <div
                   key={idx}
-                  className={`bg-slate-900 border rounded-2xl p-4 flex flex-col justify-between ${
-                    macro.destructive ? 'border-red-900/40 hover:border-red-700/60' : 'border-slate-800 hover:border-slate-700'
-                  }`}
+                  className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <span className="text-sm font-bold text-white">{macro.label}</span>
-                      {macro.destructive && (
-                        <span className="text-[10px] font-bold text-red-400 bg-red-950/60 border border-red-800/60 px-1.5 py-0.2 rounded">
-                          Destructive
-                        </span>
-                      )}
                     </div>
                     <p className="text-xs text-slate-400 mb-3">{macro.desc}</p>
                     <div className="p-2 bg-slate-950 rounded-lg font-mono text-[11px] text-emerald-400 truncate mb-3">
@@ -1285,18 +1263,124 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
                   <button
                     type="button"
+                    onClick={() => executeAndLog(macro.cmd)}
+                    className="w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] bg-slate-800 hover:bg-slate-700 text-slate-200"
+                  >
+                    Execute Macro
+                  </button>
+                </div>
+              ))}
+
+              {/* Daylight Cycle Toggle Macro Card (non-destructive, placed above destructive actions) */}
+              <div className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <span className="text-sm font-bold text-white">Daylight Cycle</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={sandboxData.daylightCycle ?? true}
+                      aria-label="Toggle Daylight Cycle"
+                      onClick={() => {
+                        const nextState = !(sandboxData.daylightCycle ?? true);
+                        setSandboxData((prev) => ({ ...prev, daylightCycle: nextState }));
+                        executeAndLog(`/gamerule doDaylightCycle ${nextState}`);
+                      }}
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
+                        sandboxData.daylightCycle === false
+                          ? 'bg-slate-800 border-slate-700'
+                          : 'bg-emerald-600 border-emerald-500'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                          sandboxData.daylightCycle === false ? 'translate-x-1' : 'translate-x-6'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                  <p className="text-xs text-slate-400 mb-3">
+                    Control whether sun/moon time progresses naturally (
+                    <span className="text-slate-200 font-medium">
+                      {sandboxData.daylightCycle === null
+                        ? 'Tap to set'
+                        : sandboxData.daylightCycle
+                        ? 'Enabled'
+                        : 'Disabled'}
+                    </span>
+                    )
+                  </p>
+                  <div className="p-2 bg-slate-950 rounded-lg font-mono text-[11px] text-emerald-400 truncate mb-3">
+                    /gamerule doDaylightCycle {sandboxData.daylightCycle === false ? 'false' : 'true'}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
                     onClick={() => {
-                      if (macro.destructive) {
-                        onTriggerDestructiveCommand(macro.cmd);
-                      } else {
-                        executeAndLog(macro.cmd);
-                      }
+                      setSandboxData((prev) => ({ ...prev, daylightCycle: true }));
+                      executeAndLog('/gamerule doDaylightCycle true');
                     }}
-                    className={`w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] ${
-                      macro.destructive
-                        ? 'bg-red-950/60 hover:bg-red-900/80 text-red-200 border border-red-800/50'
-                        : 'bg-slate-800 hover:bg-slate-700 text-slate-200'
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] border ${
+                      sandboxData.daylightCycle === true
+                        ? 'bg-emerald-600 border-emerald-500 text-white'
+                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
                     }`}
+                  >
+                    Enable (true)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSandboxData((prev) => ({ ...prev, daylightCycle: false }));
+                      executeAndLog('/gamerule doDaylightCycle false');
+                    }}
+                    className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] border ${
+                      sandboxData.daylightCycle === false
+                        ? 'bg-amber-600 border-amber-500 text-white'
+                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                    }`}
+                  >
+                    Disable (false)
+                  </button>
+                </div>
+              </div>
+
+              {/* Destructive Macros (always at bottom of list) */}
+              {[
+                {
+                  label: 'Reload Plugins',
+                  cmd: '/reload confirm',
+                  desc: 'Reload config files (Protected by Safety Guard)',
+                },
+                {
+                  label: 'Stop Minecraft Server',
+                  cmd: '/stop',
+                  desc: 'Halt the server process (Protected by Safety Guard)',
+                },
+              ].map((macro, idx) => (
+                <div
+                  key={`destructive_${idx}`}
+                  className="bg-slate-900 border border-red-900/40 hover:border-red-700/60 rounded-2xl p-4 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-sm font-bold text-white">{macro.label}</span>
+                      <span className="text-[10px] font-bold text-red-400 bg-red-950/60 border border-red-800/60 px-1.5 py-0.2 rounded">
+                        Destructive
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 mb-3">{macro.desc}</p>
+                    <div className="p-2 bg-slate-950 rounded-lg font-mono text-[11px] text-emerald-400 truncate mb-3">
+                      {macro.cmd}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => onTriggerDestructiveCommand(macro.cmd)}
+                    className="w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] bg-red-950/60 hover:bg-red-900/80 text-red-200 border border-red-800/50"
                   >
                     Execute Macro
                   </button>

@@ -1,10 +1,16 @@
 package com.mineadmin.mobile;
 
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import androidx.activity.result.ActivityResult;
+
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
 import org.json.JSONArray;
@@ -59,6 +65,7 @@ public class MinecraftRconPlugin extends Plugin {
     private static final ConcurrentHashMap<String, List<JSObject>> SERVER_LOGS = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, Boolean> WHITELIST_ENABLED_MAP = new ConcurrentHashMap<>();
     private static final AtomicInteger REQ_COUNTER = new AtomicInteger(10);
+    private volatile String pendingExportContent = "";
 
     private static final Map<String, String> MC_COLOR_CODES = new HashMap<>();
     static {
@@ -204,6 +211,7 @@ public class MinecraftRconPlugin extends Plugin {
             Double tpsValue = null;
             Integer timeTicks = null;
             String timeOfDay = null;
+            Boolean daylightCycle = null;
 
             if (rconPassword != null && !rconPassword.isEmpty()) {
                 try (RconSession session = new RconSession(host, rconPort, rconPassword)) {
@@ -245,6 +253,13 @@ public class MinecraftRconPlugin extends Plugin {
                         if (timeTicks != null) {
                             timeOfDay = classifyTimeOfDay(timeTicks);
                         }
+                    } catch (Exception ignored) {
+                    }
+
+                    // 5. Query doDaylightCycle gamerule
+                    try {
+                        String dcOut = stripSectionCodes(session.sendCommand("gamerule doDaylightCycle"));
+                        daylightCycle = parseGameruleBoolean(dcOut);
                     } catch (Exception ignored) {
                     }
                 } catch (Exception e) {
@@ -311,8 +326,63 @@ public class MinecraftRconPlugin extends Plugin {
                 result.put("timeTicks", timeTicks);
                 result.put("timeOfDay", timeOfDay);
             }
+            if (daylightCycle != null) {
+                result.put("daylightCycle", daylightCycle);
+            }
             call.resolve(result);
         });
+    }
+
+    @PluginMethod
+    public void exportConfigFile(PluginCall call) {
+        final String filename = trimOrEmpty(call.getString("filename"));
+        final String content = call.getString("content", "");
+        final String resolvedName = filename.isEmpty() ? "mineadmin_servers.json" : filename;
+
+        pendingExportContent = content != null ? content : "[]";
+
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, resolvedName);
+        startActivityForResult(call, intent, "handleExportFileResult");
+    }
+
+    @ActivityCallback
+    private void handleExportFileResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+
+        if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null && result.getData().getData() != null) {
+            Uri uri = result.getData().getData();
+            try (OutputStream os = getContext().getContentResolver().openOutputStream(uri)) {
+                if (os == null) {
+                    JSObject err = new JSObject();
+                    err.put("saved", false);
+                    err.put("error", "Could not open destination file stream.");
+                    call.resolve(err);
+                    return;
+                }
+                os.write(pendingExportContent.getBytes(StandardCharsets.UTF_8));
+                os.flush();
+                JSObject ok = new JSObject();
+                ok.put("saved", true);
+                call.resolve(ok);
+            } catch (Exception e) {
+                JSObject err = new JSObject();
+                err.put("saved", false);
+                err.put("error", e.getMessage() != null ? e.getMessage() : "Failed to write file.");
+                call.resolve(err);
+            } finally {
+                pendingExportContent = "";
+            }
+            return;
+        }
+
+        pendingExportContent = "";
+        JSObject cancelled = new JSObject();
+        cancelled.put("saved", false);
+        cancelled.put("cancelled", true);
+        call.resolve(cancelled);
     }
 
     @PluginMethod
@@ -751,6 +821,16 @@ public class MinecraftRconPlugin extends Plugin {
             }
         }
         return null;
+    }
+
+    private static Boolean parseGameruleBoolean(String output) {
+        if (output == null || output.isEmpty()) return null;
+        Matcher m = Pattern.compile("\\b(true|false)\\b", Pattern.CASE_INSENSITIVE).matcher(output);
+        Boolean lastMatch = null;
+        while (m.find()) {
+            lastMatch = Boolean.parseBoolean(m.group(1));
+        }
+        return lastMatch;
     }
 
     private static String classifyTimeOfDay(int ticks) {

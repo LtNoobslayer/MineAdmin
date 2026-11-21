@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Server,
   Plus,
@@ -15,6 +15,9 @@ import {
   Users,
   Cpu,
   KeyRound,
+  Info,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { MinecraftServer, ConnectedPlayer, DestructiveCommandCheck, NetworkRoute } from './types/minecraft';
 import {
@@ -30,7 +33,7 @@ import {
   hasMasterPin,
   verifyMasterPin,
 } from './utils/cryptoVault';
-import { safePostApi, isNativeAndroid, clearSessionHost } from './utils/apiClient';
+import { safePostApi, isNativeAndroid, clearSessionHost, exportConfigNative } from './utils/apiClient';
 
 import { Navbar } from './components/Navbar';
 import { ServerCard } from './components/ServerCard';
@@ -69,6 +72,8 @@ export default function App() {
   // Refreshing indicator per server
   const [refreshingServers, setRefreshingServers] = useState<Record<string, boolean>>({});
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+  const [showAppInfo, setShowAppInfo] = useState(false);
+  const feedbackTimerRef = useRef<number | null>(null);
 
   // Load servers purely from encrypted on-device storage & resolve active routes on native Android
   useEffect(() => {
@@ -96,8 +101,14 @@ export default function App() {
   }, [isVaultLocked]);
 
   const showFeedback = (msg: string) => {
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+    }
     setActionFeedback(msg);
-    setTimeout(() => setActionFeedback(null), 3000);
+    feedbackTimerRef.current = window.setTimeout(() => {
+      setActionFeedback(null);
+      feedbackTimerRef.current = null;
+    }, 3200);
   };
 
   const updateServerRoute = (serverId: string, resolvedHost: string, activeRoute?: NetworkRoute) => {
@@ -264,14 +275,32 @@ export default function App() {
   };
 
   // Export & Import
-  const handleExportConfig = () => {
-    const dataStr = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(servers, null, 2));
+  const handleExportConfig = async () => {
+    const jsonContent = JSON.stringify(servers, null, 2);
+
+    if (isNativeAndroid()) {
+      try {
+        const res = await exportConfigNative('mineadmin_servers.json', jsonContent);
+        if (res?.saved) {
+          showFeedback('Configuration exported successfully');
+        } else if (!res?.cancelled) {
+          showFeedback(`Error: ${res?.error || 'Failed to export configuration'}`);
+        }
+      } catch (err: any) {
+        showFeedback(`Error: ${err?.message || 'Failed to export configuration'}`);
+      }
+      return;
+    }
+
+    const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
     const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute('href', dataStr);
+    downloadAnchor.setAttribute('href', url);
     downloadAnchor.setAttribute('download', 'mineadmin_servers.json');
     document.body.appendChild(downloadAnchor);
     downloadAnchor.click();
     downloadAnchor.remove();
+    URL.revokeObjectURL(url);
     showFeedback('Configuration exported successfully');
   };
 
@@ -286,12 +315,15 @@ export default function App() {
           setServers(parsed);
           saveServers(parsed);
           showFeedback('Configuration imported successfully');
+        } else {
+          showFeedback('Error: Invalid server configuration format');
         }
       } catch (err) {
         showFeedback('Failed to parse imported file');
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   // Master PIN Lock Screen Overlay
@@ -356,13 +388,31 @@ export default function App() {
         onLockVault={() => setIsVaultLocked(true)}
       />
 
-      {/* Floating Action Feedback Toast */}
-      {actionFeedback && (
-        <div className="fixed bottom-16 md:bottom-5 right-4 z-50 bg-slate-900 border border-emerald-500/40 text-emerald-300 px-4 py-2.5 rounded-xl shadow-xl text-xs font-mono flex items-center gap-2 animate-fade-in">
-          <Check className="w-4 h-4 text-emerald-400" />
-          <span>{actionFeedback}</span>
-        </div>
-      )}
+      {/* Floating Action Feedback Toast (Top Center) */}
+      {actionFeedback && (() => {
+        const isErrorMsg = actionFeedback.startsWith('Error:') || actionFeedback.startsWith('Failed');
+        return (
+          <div
+            className="fixed left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md flex justify-center pointer-events-none animate-fade-in"
+            style={{ top: 'calc(max(0.75rem, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 0.25rem)' }}
+          >
+            <div
+              className={`backdrop-blur-md px-5 py-3 rounded-2xl shadow-2xl shadow-black/70 text-sm font-mono flex items-center justify-center gap-2.5 text-center border ${
+                isErrorMsg
+                  ? 'bg-red-950/95 border-red-500/60 text-red-200'
+                  : 'bg-slate-900/95 border-emerald-500/50 text-emerald-200'
+              }`}
+            >
+              {isErrorMsg ? (
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+              ) : (
+                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+              )}
+              <span className="break-words">{actionFeedback}</span>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Main View Router */}
       <main
@@ -388,54 +438,6 @@ export default function App() {
         ) : (
           /* Multi-Server Overview Dashboard */
           <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-            {/* On-Device & Security Status Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div
-                onClick={() => setIsVaultModalOpen(true)}
-                className="p-3 bg-slate-900/70 hover:bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl flex items-center justify-between cursor-pointer transition-all group"
-              >
-                <div className="flex items-center gap-2.5">
-                  <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 group-hover:scale-105 transition-transform">
-                    <ShieldCheck className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <span>Hardware Crypto Vault</span>
-                      <span className="text-[10px] text-emerald-400 font-mono bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-800/60">
-                        AES-256
-                      </span>
-                    </h4>
-                    <p className="text-[11px] text-slate-400">RCON secrets encrypted at rest on device</p>
-                  </div>
-                </div>
-                <Lock className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 transition-colors" />
-              </div>
-
-              <div className="p-3 bg-slate-900/70 border border-slate-800 rounded-2xl flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">
-                  <Terminal className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                    <span>Native Android TCP RCON</span>
-                    <span className="text-[10px] text-cyan-400 font-mono bg-cyan-950/60 px-1.5 py-0.2 rounded border border-cyan-800/60">
-                      Direct
-                    </span>
-                  </h4>
-                  <p className="text-[11px] text-slate-400">Raw SLP & Source RCON directly from device</p>
-                </div>
-              </div>
-
-              <div className="p-3 bg-slate-900/70 border border-slate-800 rounded-2xl flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400">
-                  <Cpu className="w-4 h-4" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-white">100% Zero-Cloud Storage</h4>
-                  <p className="text-[11px] text-slate-400">All configs, logs & keys stay on your phone</p>
-                </div>
-              </div>
-            </div>
 
             {/* Dashboard Hero Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
@@ -587,15 +589,80 @@ export default function App() {
               );
             })()}
 
-            {/* Admin Guidance / Safety Guard Banner */}
-            <div className="mt-8 p-4 bg-slate-900/40 border border-slate-800/80 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-400">
-              <div className="flex items-center gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>
-                  <strong className="text-slate-200">Destructive Command Safety Active:</strong> High-risk commands like <code className="text-emerald-400">/stop</code>, <code className="text-emerald-400">/op</code>, and <code className="text-emerald-400">/ban</code> require explicit two-step confirmation prompts before executing.
-                </span>
+            {/* Admin Guidance / Safety Guard Banner & App Info Drawer */}
+            <div className="mt-8 space-y-3">
+              <div className="p-4 bg-slate-900/40 border border-slate-800/80 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-400">
+                <div className="flex items-center gap-2.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>
+                    <strong className="text-slate-200">Destructive Command Safety Active:</strong> High-risk commands like <code className="text-emerald-400">/stop</code>, <code className="text-emerald-400">/op</code>, and <code className="text-emerald-400">/ban</code> require explicit two-step confirmation prompts before executing.
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setShowAppInfo((prev) => !prev)}
+                  className="shrink-0 py-1.5 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors self-end sm:self-center"
+                >
+                  <Info className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>App Info</span>
+                  {showAppInfo ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
               </div>
-              <span className="text-[11px] text-slate-500 font-mono">MineAdmin Android v1.3.0</span>
+
+              {showAppInfo && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 animate-fade-in">
+                  <div
+                    onClick={() => setIsVaultModalOpen(true)}
+                    className="p-3 bg-slate-900/70 hover:bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl flex items-center justify-between cursor-pointer transition-all group"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 group-hover:scale-105 transition-transform">
+                        <ShieldCheck className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                          <span>Hardware Crypto Vault</span>
+                          <span className="text-[10px] text-emerald-400 font-mono bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-800/60">
+                            AES-256
+                          </span>
+                        </h4>
+                        <p className="text-[11px] text-slate-400">RCON secrets encrypted at rest on device</p>
+                      </div>
+                    </div>
+                    <Lock className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 transition-colors" />
+                  </div>
+
+                  <div className="p-3 bg-slate-900/70 border border-slate-800 rounded-2xl flex items-center gap-2.5">
+                    <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">
+                      <Terminal className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                        <span>Native Android TCP RCON</span>
+                        <span className="text-[10px] text-cyan-400 font-mono bg-cyan-950/60 px-1.5 py-0.2 rounded border border-cyan-800/60">
+                          Direct
+                        </span>
+                      </h4>
+                      <p className="text-[11px] text-slate-400">Raw SLP & Source RCON directly from device</p>
+                    </div>
+                  </div>
+
+                  <div className="p-3 bg-slate-900/70 border border-slate-800 rounded-2xl flex items-center gap-2.5">
+                    <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400">
+                      <Cpu className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold text-white">100% Zero-Cloud Storage</h4>
+                      <p className="text-[11px] text-slate-400">All configs, logs & keys stay on your phone</p>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}

@@ -85,6 +85,7 @@ export interface DestructiveCommandCheck {
   warning: string;
   impactLevel: 'CRITICAL' | 'HIGH';
   targetEntity?: string;
+  requireDoubleConfirm?: boolean;
 }
 
 export interface AutocompleteSuggestion {
