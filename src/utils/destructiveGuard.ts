@@ -94,6 +94,19 @@ const DESTRUCTIVE_RULES: Rule[] = [
   },
 ];
 
+function extractExecutedSubcommand(command: string): string {
+  let current = command.trim();
+  // Strip repeated `/execute ... run ` chains so wrapped destructive commands are still caught
+  for (let i = 0; i < 4; i++) {
+    const clean = current.startsWith('/') ? current.slice(1).trim() : current;
+    if (!/^execute\b/i.test(clean)) break;
+    const runMatch = clean.match(/\brun\s+(.+)$/i);
+    if (!runMatch) break;
+    current = runMatch[1].trim();
+  }
+  return current;
+}
+
 export function checkDestructiveCommand(commandText: string): DestructiveCommandCheck {
   const trimmed = commandText.trim();
   if (!trimmed) {
@@ -105,17 +118,22 @@ export function checkDestructiveCommand(commandText: string): DestructiveCommand
     };
   }
 
-  for (const rule of DESTRUCTIVE_RULES) {
-    const match = trimmed.match(rule.pattern);
-    if (match) {
-      return {
-        isDestructive: true,
-        title: rule.title,
-        warning: rule.getWarning(match),
-        impactLevel: rule.impactLevel,
-        targetEntity: rule.getTarget ? rule.getTarget(match) : undefined,
-        requireDoubleConfirm: rule.requireDoubleConfirm,
-      };
+  const effectiveCommand = extractExecutedSubcommand(trimmed);
+  const candidates = effectiveCommand !== trimmed ? [effectiveCommand, trimmed] : [trimmed];
+
+  for (const candidate of candidates) {
+    for (const rule of DESTRUCTIVE_RULES) {
+      const match = candidate.match(rule.pattern);
+      if (match) {
+        return {
+          isDestructive: true,
+          title: rule.title,
+          warning: rule.getWarning(match),
+          impactLevel: rule.impactLevel,
+          targetEntity: rule.getTarget ? rule.getTarget(match) : undefined,
+          requireDoubleConfirm: rule.requireDoubleConfirm,
+        };
+      }
     }
   }
 

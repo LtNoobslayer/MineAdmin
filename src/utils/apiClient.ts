@@ -303,8 +303,6 @@ const localSandboxState: SandboxState = {
 
 function processClientSandboxCommand(command: string) {
   const cleanCmd = command.startsWith('/') ? command.slice(1).trim() : command.trim();
-  const parts = cleanCmd.split(/\s+/);
-  const root = parts[0]?.toLowerCase();
   const timeStr = new Date().toTimeString().split(' ')[0];
 
   localSandboxState.logs.push({
@@ -315,10 +313,23 @@ function processClientSandboxCommand(command: string) {
     source: 'admin',
   });
 
+  // Unwrap /execute ... run <inner> for sandbox simulation
+  let effectiveCmd = cleanCmd;
+  let targetDimension: string | null = null;
+  if (/^execute\b/i.test(effectiveCmd)) {
+    const inMatch = effectiveCmd.match(/\bin\s+(\S+)/i);
+    if (inMatch) targetDimension = inMatch[1];
+    const runMatch = effectiveCmd.match(/\brun\s+(.+)$/i);
+    if (runMatch) effectiveCmd = runMatch[1].trim();
+  }
+
+  const parts = effectiveCmd.split(/\s+/);
+  const root = parts[0]?.toLowerCase();
+
   let output = '';
   switch (root) {
     case 'help':
-      output = 'Available: /tps, /list, /weather, /time, /gamemode, /op, /deop, /kick, /ban, /whitelist, /save-all, /stop';
+      output = 'Available: /tps, /list, /weather, /time, /execute, /gamemode, /op, /deop, /kick, /ban, /whitelist, /gamerule, /save-all, /stop';
       break;
     case 'tps':
       output = `§6TPS from last 1m, 5m, 15m: §a${localSandboxState.tps.toFixed(2)}, §a19.99, §a20.00\n§7Memory: §e3420MB/8192MB §7(42%)`;
@@ -326,18 +337,25 @@ function processClientSandboxCommand(command: string) {
     case 'list':
       output = `There are ${localSandboxState.players.length} of a max of ${localSandboxState.playersMax} players online: ${localSandboxState.players.map((p) => p.username).join(', ')}`;
       break;
-    case 'time':
-      if (parts[1] === 'set') {
-        const val = parts[2]?.toLowerCase() || 'day';
+    case 'time': {
+      // Handle both `/time <action> <val>` and 26.1+ `/time of <clock> <action> <val>`
+      const hasOf = parts[1]?.toLowerCase() === 'of';
+      const clockName = hasOf ? parts[2] : targetDimension;
+      const action = (hasOf ? parts[3] : parts[1])?.toLowerCase();
+      const val = (hasOf ? parts[4] : parts[2])?.toLowerCase() || 'day';
+      const scopeNote = clockName ? ` (${clockName})` : '';
+
+      if (action === 'set') {
         if (val === 'day') { localSandboxState.timeOfDay = 'day'; localSandboxState.timeTicks = 1000; }
         else if (val === 'noon') { localSandboxState.timeOfDay = 'noon'; localSandboxState.timeTicks = 6000; }
         else if (val === 'night') { localSandboxState.timeOfDay = 'night'; localSandboxState.timeTicks = 13000; }
         else if (val === 'midnight') { localSandboxState.timeOfDay = 'midnight'; localSandboxState.timeTicks = 18000; }
-        output = `Set the time to ${val}`;
+        output = `Set the time to ${val}${scopeNote}`;
       } else {
-        output = `The time is ${localSandboxState.timeTicks} ticks (${localSandboxState.timeOfDay})`;
+        output = `The time is ${localSandboxState.timeTicks} ticks (${localSandboxState.timeOfDay})${scopeNote}`;
       }
       break;
+    }
     case 'weather': {
       const w = parts[1]?.toLowerCase() || 'clear';
       if (['clear', 'rain', 'thunder'].includes(w)) {

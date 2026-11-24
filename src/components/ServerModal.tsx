@@ -1,8 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { X, Server, Wifi, CheckCircle2, AlertCircle, ShieldCheck, Eye, EyeOff, Lock, Globe, Home } from 'lucide-react';
+import { X, Server, Wifi, CheckCircle2, AlertCircle, ShieldCheck, Eye, EyeOff, Lock, Globe, Home, Compass, Plus } from 'lucide-react';
 import { MinecraftServer } from '../types/minecraft';
 import { encryptSecret, decryptSecret, isEncryptedSecret } from '../utils/cryptoVault';
 import { clearSessionHost, testDualServerPing } from '../utils/apiClient';
+import {
+  DEFAULT_WORLD_NAMES,
+  WORLD_PRESETS,
+  MINECRAFT_VERSION_PRESETS,
+  getNormalizedWorlds,
+} from '../utils/commandAutocomplete';
 
 interface ServerModalProps {
   initialServer?: MinecraftServer | null;
@@ -27,6 +33,19 @@ export const ServerModal: React.FC<ServerModalProps> = ({
   const [spawnX, setSpawnX] = useState(initialServer?.worldSpawn ? String(initialServer.worldSpawn.x) : '');
   const [spawnY, setSpawnY] = useState(initialServer?.worldSpawn ? String(initialServer.worldSpawn.y) : '');
   const [spawnZ, setSpawnZ] = useState(initialServer?.worldSpawn ? String(initialServer.worldSpawn.z) : '');
+  const [worldNames, setWorldNames] = useState<string[]>(
+    getNormalizedWorlds(initialServer?.worldNames, initialServer?.activeWorld)
+  );
+  const [activeWorld, setActiveWorld] = useState<string>(
+    initialServer?.activeWorld || DEFAULT_WORLD_NAMES[0]
+  );
+  const [newWorldInput, setNewWorldInput] = useState('');
+  const [autoApplyWorldContext, setAutoApplyWorldContext] = useState<boolean>(
+    initialServer?.autoApplyWorldContext ?? true
+  );
+  const [minecraftVersion, setMinecraftVersion] = useState<string>(
+    initialServer?.minecraftVersion || ''
+  );
 
   const [testingPing, setTestingPing] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -63,8 +82,39 @@ export const ServerModal: React.FC<ServerModalProps> = ({
         setSpawnY('');
         setSpawnZ('');
       }
+
+      const normWorlds = getNormalizedWorlds(initialServer.worldNames, initialServer.activeWorld);
+      setWorldNames(normWorlds);
+      setActiveWorld(initialServer.activeWorld || normWorlds[0] || DEFAULT_WORLD_NAMES[0]);
+      setAutoApplyWorldContext(initialServer.autoApplyWorldContext ?? true);
+      setMinecraftVersion(initialServer.minecraftVersion || '');
     }
   }, [initialServer]);
+
+  const handleAddWorld = (candidate?: string) => {
+    const val = (candidate ?? newWorldInput).trim();
+    if (!val) return;
+    setWorldNames((prev) => {
+      if (prev.some((w) => w.toLowerCase() === val.toLowerCase())) return prev;
+      return [...prev, val];
+    });
+    if (!activeWorld) {
+      setActiveWorld(val);
+    }
+    if (candidate === undefined) {
+      setNewWorldInput('');
+    }
+  };
+
+  const handleRemoveWorld = (target: string) => {
+    setWorldNames((prev) => {
+      const next = prev.filter((w) => w !== target);
+      if (activeWorld === target) {
+        setActiveWorld(next[0] || '');
+      }
+      return next;
+    });
+  };
 
   const handleTest = async () => {
     if (!isSandbox && !host.trim() && !privateHost.trim()) {
@@ -130,6 +180,14 @@ export const ServerModal: React.FC<ServerModalProps> = ({
     const serverId = initialServer?.id || 'srv_' + Date.now();
     clearSessionHost(serverId);
 
+    const normalizedWorldList = Array.from(
+      new Set(worldNames.map((w) => w.trim()).filter(Boolean))
+    );
+    const resolvedWorlds = normalizedWorldList.length > 0 ? normalizedWorldList : [...DEFAULT_WORLD_NAMES];
+    const resolvedActiveWorld = activeWorld && resolvedWorlds.includes(activeWorld)
+      ? activeWorld
+      : resolvedWorlds[0];
+
     const newServer: MinecraftServer = {
       id: serverId,
       name: name.trim(),
@@ -143,6 +201,10 @@ export const ServerModal: React.FC<ServerModalProps> = ({
       isVaultProtected,
       isSandbox,
       worldSpawn,
+      worldNames: resolvedWorlds,
+      activeWorld: resolvedActiveWorld,
+      autoApplyWorldContext,
+      minecraftVersion: minecraftVersion.trim() || undefined,
       notes: notes.trim(),
       cachedStatus: initialServer?.cachedStatus,
     };
@@ -350,6 +412,141 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                   className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                 />
               </div>
+            </div>
+          </div>
+
+          {/* Designated Worlds / Dimensions & Game Version */}
+          <div className="pt-2 border-t border-slate-800/60 space-y-3">
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
+                  <Compass className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>Worlds / Dimensions</span>
+                </label>
+                <span className="text-[10px] text-slate-500">Tap tag to set active target</span>
+              </div>
+              <p className="text-[11px] text-slate-400 mb-2 leading-snug">
+                Used to auto-populate world arguments and target console commands like <code className="text-emerald-400">/time</code> or <code className="text-emerald-400">/weather</code>.
+              </p>
+
+              {/* Saved world tags */}
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {worldNames.map((world) => {
+                  const isSelected = activeWorld === world;
+                  return (
+                    <div
+                      key={world}
+                      className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg border text-[11px] font-mono transition-colors ${
+                        isSelected
+                          ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300 font-semibold'
+                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActiveWorld(world)}
+                        className="text-left"
+                        title="Set as active console target world"
+                      >
+                        {isSelected ? `✓ ${world}` : world}
+                      </button>
+                      {worldNames.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveWorld(world)}
+                          className="p-0.5 text-slate-500 hover:text-red-400 rounded"
+                          aria-label={`Remove ${world}`}
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Add custom world input */}
+              <div className="flex gap-1.5">
+                <input
+                  type="text"
+                  value={newWorldInput}
+                  onChange={(e) => setNewWorldInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddWorld();
+                    }
+                  }}
+                  placeholder="Add world ID (e.g. world, resource_dim)"
+                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleAddWorld()}
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-semibold text-slate-200 flex items-center gap-1 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add</span>
+                </button>
+              </div>
+
+              {/* Quick preset chips for unadded worlds */}
+              {WORLD_PRESETS.some((p) => !worldNames.includes(p)) && (
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {WORLD_PRESETS.filter((p) => !worldNames.includes(p)).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => handleAddWorld(preset)}
+                      className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-emerald-300 transition-colors"
+                    >
+                      + {preset}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Auto-apply world context toggle */}
+            <div className="p-2.5 bg-slate-950/60 border border-slate-800 rounded-xl flex items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-semibold text-white block">Auto-Target Active World in Console</span>
+                <span className="text-[11px] text-slate-400 block leading-snug">
+                  Automatically scope world-dependent console commands to the selected world
+                </span>
+              </div>
+              <input
+                type="checkbox"
+                checked={autoApplyWorldContext}
+                onChange={(e) => setAutoApplyWorldContext(e.target.checked)}
+                className="w-4 h-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+              />
+            </div>
+
+            {/* Game Version Override */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-slate-300">Command Autocomplete Version</label>
+                {initialServer?.cachedStatus?.version && (
+                  <span className="text-[10px] text-emerald-400 font-mono">
+                    Detected: {initialServer.cachedStatus.version}
+                  </span>
+                )}
+              </div>
+              <select
+                value={minecraftVersion}
+                onChange={(e) => setMinecraftVersion(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+              >
+                <option value="">
+                  Auto-detect from Server Ping{initialServer?.cachedStatus?.version ? ` (${initialServer.cachedStatus.version})` : ''}
+                </option>
+                {MINECRAFT_VERSION_PRESETS.map((ver) => (
+                  <option key={ver} value={ver}>
+                    Minecraft Java {ver}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

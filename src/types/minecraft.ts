@@ -18,6 +18,10 @@ export interface MinecraftServer {
   isSandbox: boolean;
   notes?: string;
   worldSpawn?: { x: number; y: number; z: number } | null;
+  worldNames?: string[];
+  activeWorld?: string;
+  autoApplyWorldContext?: boolean;
+  minecraftVersion?: string;
   cachedStatus?: ServerStatus;
   lastChecked?: string;
 }
@@ -93,5 +97,6 @@ export interface AutocompleteSuggestion {
   displayText: string;
   description: string;
   syntax?: string;
-  category?: 'command' | 'subcommand' | 'player' | 'argument';
+  category?: 'command' | 'subcommand' | 'player' | 'argument' | 'world';
+  requiresWorldContext?: boolean;
 }

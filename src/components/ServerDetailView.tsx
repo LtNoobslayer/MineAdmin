@@ -28,6 +28,9 @@ import {
   Edit2,
   Lock,
   User,
+  Compass,
+  Plus,
+  X,
 } from 'lucide-react';
 import {
   MinecraftServer,
@@ -37,7 +40,13 @@ import {
   AutocompleteSuggestion,
 } from '../types/minecraft';
 import { MinecraftFormattedText } from '../utils/minecraftColors';
-import { getCommandSuggestions } from '../utils/commandAutocomplete';
+import {
+  getCommandSuggestions,
+  applyWorldContextToCommand,
+  commandNeedsWorldContext,
+  getNormalizedWorlds,
+  DEFAULT_WORLD_NAMES,
+} from '../utils/commandAutocomplete';
 import { checkDestructiveCommand } from '../utils/destructiveGuard';
 import { decryptSecret, isEncryptedSecret } from '../utils/cryptoVault';
 import { safePostApi } from '../utils/apiClient';
@@ -52,6 +61,7 @@ interface ServerDetailViewProps {
   onOpenBroadcast: () => void;
   onRefresh: () => void;
   onUpdateServer?: (updatedServer: MinecraftServer) => void;
+  onUpdateServerMetadata?: (updatedServer: MinecraftServer) => void;
   onRouteResolved?: (serverId: string, resolvedHost: string, activeRoute?: 'private' | 'public') => void;
   isRefreshing?: boolean;
 }
@@ -66,6 +76,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   onOpenBroadcast,
   onRefresh,
   onUpdateServer,
+  onUpdateServerMetadata,
   onRouteResolved,
   isRefreshing,
 }) => {
@@ -130,6 +141,83 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   const [spawnZ, setSpawnZ] = useState('');
   const [alsoSendSetWorldSpawn, setAlsoSendSetWorldSpawn] = useState(false);
   const [spawnSavedNotice, setSpawnSavedNotice] = useState(false);
+
+  // Console World / Dimension Designation State
+  const [isAddingWorld, setIsAddingWorld] = useState(false);
+  const [quickWorldInput, setQuickWorldInput] = useState('');
+
+  const status = server.cachedStatus;
+  const designatedWorlds = getNormalizedWorlds(server.worldNames, server.activeWorld);
+  const activeWorld =
+    server.activeWorld && designatedWorlds.includes(server.activeWorld)
+      ? server.activeWorld
+      : designatedWorlds[0] || DEFAULT_WORLD_NAMES[0];
+  const autoApplyWorld = server.autoApplyWorldContext ?? true;
+
+  const persistServerMeta = (updated: MinecraftServer) => {
+    if (onUpdateServerMetadata) {
+      onUpdateServerMetadata(updated);
+    } else if (onUpdateServer) {
+      onUpdateServer(updated);
+    }
+  };
+
+  const handleSelectActiveWorld = (world: string) => {
+    persistServerMeta({
+      ...server,
+      worldNames: designatedWorlds,
+      activeWorld: world,
+      autoApplyWorldContext: autoApplyWorld,
+    });
+  };
+
+  const handleToggleAutoWorld = () => {
+    persistServerMeta({
+      ...server,
+      worldNames: designatedWorlds,
+      activeWorld,
+      autoApplyWorldContext: !autoApplyWorld,
+    });
+  };
+
+  const handleAddDesignatedWorld = (candidate?: string) => {
+    const val = (candidate ?? quickWorldInput).trim();
+    if (!val) return;
+    const nextList = designatedWorlds.some((w) => w.toLowerCase() === val.toLowerCase())
+      ? designatedWorlds
+      : [...designatedWorlds, val];
+    persistServerMeta({
+      ...server,
+      worldNames: nextList,
+      activeWorld: val,
+      autoApplyWorldContext: autoApplyWorld,
+    });
+    if (candidate === undefined) {
+      setQuickWorldInput('');
+      setIsAddingWorld(false);
+    }
+  };
+
+  const handleRemoveDesignatedWorld = (target: string) => {
+    if (designatedWorlds.length <= 1) return;
+    const nextList = designatedWorlds.filter((w) => w !== target);
+    const nextActive = activeWorld === target ? nextList[0] : activeWorld;
+    persistServerMeta({
+      ...server,
+      worldNames: nextList,
+      activeWorld: nextActive,
+      autoApplyWorldContext: autoApplyWorld,
+    });
+  };
+
+  const prepareWorldAwareCommand = (cmd: string) =>
+    applyWorldContextToCommand(cmd, {
+      activeWorld,
+      autoApply: autoApplyWorld,
+      version: status?.version,
+      protocol: status?.protocol,
+      manualVersion: server.minecraftVersion,
+    });
 
   // Fetch live state for BOTH sandbox and live servers
   const fetchServerDetails = async () => {
@@ -233,15 +321,29 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     }
   }, [sandboxData.logs, activeTab, isAutoScroll]);
 
-  // Autocomplete calculation
+  // Autocomplete calculation (version-aware + designated world names)
   const onlinePlayerNames = sandboxData.players.map((p) => p.username);
-  const { suggestions } = getCommandSuggestions(commandInput, onlinePlayerNames);
+  const { suggestions, resolvedVersion } = getCommandSuggestions(commandInput, {
+    onlinePlayers: onlinePlayerNames,
+    version: status?.version,
+    protocol: status?.protocol,
+    manualVersion: server.minecraftVersion,
+    worlds: designatedWorlds,
+    activeWorld,
+  });
+
+  const liveWorldPreview = prepareWorldAwareCommand(commandInput);
+  const needsWorldHint =
+    commandInput.trim().length > 1 && commandNeedsWorldContext(commandInput);
 
   // Command submission
   const handleSendCommand = (cmdToSend?: string) => {
     const raw = cmdToSend !== undefined ? cmdToSend : commandInput;
-    const finalCmd = raw.trim();
-    if (!finalCmd) return;
+    const trimmedCmd = raw.trim();
+    if (!trimmedCmd) return;
+
+    const prepared = prepareWorldAwareCommand(trimmedCmd);
+    const finalCmd = prepared.command;
 
     // Check if it's destructive first
     const check = checkDestructiveCommand(finalCmd);
@@ -251,8 +353,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       executeAndLog(finalCmd);
     }
 
-    // Update command history
-    setLocalHistory((prev) => [...prev.filter((c) => c !== finalCmd), finalCmd]);
+    // Update command history with the executed command
+    setLocalHistory((prev) => [...prev.filter((c) => c !== trimmedCmd), trimmedCmd]);
     setHistoryIndex(null);
     setCommandInput('');
   };
@@ -303,7 +405,6 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     setTimeout(() => setCopiedLogId(null), 2000);
   };
 
-  const status = server.cachedStatus;
   const isOnline = status?.online ?? false;
   const effectiveWorldSpawn = sandboxData.worldSpawn ?? server.worldSpawn ?? status?.worldSpawn ?? null;
   const effectiveTps = sandboxData.tps ?? status?.tps ?? null;
@@ -353,7 +454,10 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     }
 
     if (alsoSendSetWorldSpawn && newSpawn) {
-      executeAndLog(`/setworldspawn ${newSpawn.x} ${newSpawn.y} ${newSpawn.z}`);
+      const preparedSpawn = prepareWorldAwareCommand(
+        `/setworldspawn ${newSpawn.x} ${newSpawn.y} ${newSpawn.z}`
+      );
+      executeAndLog(preparedSpawn.command);
     }
 
     setIsEditingSpawn(false);
@@ -643,10 +747,27 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             {/* World Conditions & Quick Control Strip */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5">
-                <h3 className="text-sm font-bold text-white mb-3 flex items-center gap-2">
-                  <Sun className="w-4 h-4 text-amber-400" />
-                  <span>World State & Atmosphere</span>
-                </h3>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Sun className="w-4 h-4 text-amber-400" />
+                    <span>World State & Atmosphere</span>
+                  </h3>
+                  <div className="flex items-center gap-1.5">
+                    <Compass className="w-3.5 h-3.5 text-cyan-400" />
+                    <select
+                      value={activeWorld}
+                      onChange={(e) => handleSelectActiveWorld(e.target.value)}
+                      aria-label="Target world for quick actions"
+                      className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] font-mono text-cyan-300 focus:outline-none focus:border-cyan-500 max-w-[170px]"
+                    >
+                      {designatedWorlds.map((world) => (
+                        <option key={world} value={world}>
+                          {world}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
                 <div className="space-y-3">
                   {/* Weather Controls (Java Edition has no /weather query RCON command) */}
                   <div className="flex items-center justify-between gap-2 p-3 bg-slate-950 rounded-xl text-xs">
@@ -674,21 +795,21 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
-                        onClick={() => executeAndLog('/weather clear')}
+                        onClick={() => executeAndLog(prepareWorldAwareCommand('/weather clear').command)}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                         title="Set clear weather"
                       >
                         Clear
                       </button>
                       <button
-                        onClick={() => executeAndLog('/weather rain')}
+                        onClick={() => executeAndLog(prepareWorldAwareCommand('/weather rain').command)}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                         title="Set rain"
                       >
                         Rain
                       </button>
                       <button
-                        onClick={() => executeAndLog('/weather thunder')}
+                        onClick={() => executeAndLog(prepareWorldAwareCommand('/weather thunder').command)}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                         title="Set thunderstorm"
                       >
@@ -711,13 +832,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
-                        onClick={() => executeAndLog('/time set day')}
+                        onClick={() => executeAndLog(prepareWorldAwareCommand('/time set day').command)}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                       >
                         Set Day
                       </button>
                       <button
-                        onClick={() => executeAndLog('/time set night')}
+                        onClick={() => executeAndLog(prepareWorldAwareCommand('/time set night').command)}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                       >
                         Set Night
@@ -741,7 +862,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                           <>
                             {effectiveWorldSpawn && (
                               <button
-                                onClick={() => executeAndLog(`/tp @a ${effectiveWorldSpawn.x} ${effectiveWorldSpawn.y} ${effectiveWorldSpawn.z}`)}
+                                onClick={() =>
+                                  executeAndLog(
+                                    prepareWorldAwareCommand(
+                                      `/tp @a ${effectiveWorldSpawn.x} ${effectiveWorldSpawn.y} ${effectiveWorldSpawn.z}`
+                                    ).command
+                                  )
+                                }
                                 className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                                 title="Teleport all players to world spawn coordinates"
                               >
@@ -960,6 +1087,81 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               </div>
             </div>
 
+            {/* Console World / Dimension Context Bar */}
+            <div className="bg-slate-900/90 border border-slate-800 px-2.5 py-2 rounded-xl shrink-0 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                  <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                  <span className="text-[11px] text-slate-400 shrink-0 hidden sm:inline">World:</span>
+                  <select
+                    value={activeWorld}
+                    onChange={(e) => handleSelectActiveWorld(e.target.value)}
+                    aria-label="Active console world or dimension"
+                    className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] font-mono text-cyan-300 focus:outline-none focus:border-cyan-500 min-w-0 max-w-[185px] sm:max-w-[240px]"
+                  >
+                    {designatedWorlds.map((world) => (
+                      <option key={world} value={world}>
+                        {world}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setIsAddingWorld((prev) => !prev)}
+                    className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors shrink-0"
+                    title="Designate a new world or dimension name"
+                    aria-label="Add world name"
+                  >
+                    {isAddingWorld ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] font-mono text-slate-400 bg-slate-950 border border-slate-800 px-2 py-1 rounded-lg">
+                    v{resolvedVersion.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleToggleAutoWorld}
+                    className={`text-[11px] px-2 py-1 rounded-lg border font-medium transition-colors ${
+                      autoApplyWorld
+                        ? 'bg-cyan-950/50 border-cyan-700/60 text-cyan-300'
+                        : 'bg-slate-800 border-slate-700 text-slate-400'
+                    }`}
+                    title="Automatically populate selected world on console commands like /time, /weather, and /locate"
+                  >
+                    Auto-World: {autoApplyWorld ? 'ON' : 'OFF'}
+                  </button>
+                </div>
+              </div>
+
+              {isAddingWorld && (
+                <div className="flex items-center gap-1.5 pt-1 border-t border-slate-800/80 animate-fade-in">
+                  <input
+                    type="text"
+                    value={quickWorldInput}
+                    onChange={(e) => setQuickWorldInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddDesignatedWorld();
+                      }
+                    }}
+                    placeholder="World / dimension key (e.g. world_nether, mod:dim)"
+                    className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleAddDesignatedWorld()}
+                    className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-semibold transition-colors"
+                  >
+                    Save
+                  </button>
+                </div>
+              )}
+            </div>
+
             {/* Terminal Output Window */}
             <div className="flex-1 min-h-0 bg-slate-950 border border-slate-800/90 rounded-2xl p-3 sm:p-4 font-mono text-xs overflow-y-auto space-y-1.5 shadow-inner">
               {filteredLogs.length === 0 ? (
@@ -1004,26 +1206,86 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
             {/* Dynamic Slash Autocomplete Suggestions Floating Bar */}
             {suggestions.length > 0 && commandInput.startsWith('/') && (
-              <div className="bg-slate-900 border border-emerald-500/30 rounded-xl p-2 shadow-xl shrink-0 max-h-28 overflow-y-auto animate-fade-in">
+              <div className="bg-slate-900 border border-emerald-500/30 rounded-xl p-2 shadow-xl shrink-0 max-h-32 overflow-y-auto animate-fade-in">
                 <div className="flex items-center justify-between text-[11px] text-slate-400 px-1 mb-1 font-mono">
-                  <span>Minecraft Autocomplete Suggestions (Tab / Tap to select)</span>
+                  <span>Autocomplete (MC {resolvedVersion.label} · Tap to insert)</span>
                   <span>{suggestions.length} matches</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {suggestions.slice(0, 10).map((sug, idx) => (
+                  {suggestions.slice(0, 24).map((sug, idx) => (
                     <button
-                      key={idx}
+                      key={`${sug.text}_${idx}`}
                       type="button"
                       onClick={() => applySuggestion(sug)}
                       className="py-1 px-2.5 rounded-lg bg-slate-950 hover:bg-emerald-950/60 border border-slate-800 hover:border-emerald-600/60 text-xs font-mono text-left transition-colors flex items-center gap-1.5"
                     >
-                      <span className="text-emerald-400 font-bold">{sug.displayText}</span>
+                      <span
+                        className={`font-bold ${
+                          sug.category === 'world'
+                            ? 'text-cyan-300'
+                            : sug.category === 'player'
+                            ? 'text-purple-300'
+                            : 'text-emerald-400'
+                        }`}
+                      >
+                        {sug.displayText}
+                      </span>
+                      {sug.requiresWorldContext && (
+                        <span className="text-[9px] px-1 py-0.2 rounded bg-cyan-950/60 border border-cyan-800/60 text-cyan-300">
+                          world
+                        </span>
+                      )}
                       {sug.description && (
                         <span className="text-[10px] text-slate-500 hidden sm:inline">· {sug.description}</span>
                       )}
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {/* World Context Transformation Preview / Manual Populate Hint */}
+            {needsWorldHint && (
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-cyan-950/30 border border-cyan-800/50 text-[11px] font-mono shrink-0 animate-fade-in">
+                {autoApplyWorld && liveWorldPreview.wasModified ? (
+                  <>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                      <span className="text-slate-400 shrink-0">Sends as:</span>
+                      <span className="text-cyan-300 truncate">{liveWorldPreview.command}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleToggleAutoWorld}
+                      className="text-[10px] text-slate-400 hover:text-white underline shrink-0"
+                    >
+                      Send Raw
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-slate-400 truncate">
+                      Console command may require world context ({activeWorld})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const wrapped = applyWorldContextToCommand(commandInput, {
+                          activeWorld,
+                          autoApply: true,
+                          version: status?.version,
+                          protocol: status?.protocol,
+                          manualVersion: server.minecraftVersion,
+                        });
+                        setCommandInput(wrapped.command + ' ');
+                        inputRef.current?.focus();
+                      }}
+                      className="text-[10px] px-2 py-0.5 rounded bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/40 text-cyan-200 shrink-0"
+                    >
+                      Populate {activeWorld}
+                    </button>
+                  </>
+                )}
               </div>
             )}
 
@@ -1037,7 +1299,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   value={commandInput}
                   onChange={(e) => setCommandInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder="Type /command (e.g. /gamemode, /kick, /op, /stop)..."
+                  placeholder={`Type /command (${resolvedVersion.label})...`}
                   className="flex-1 bg-transparent text-sm font-mono text-white placeholder-slate-500 focus:outline-none"
                 />
 
@@ -1250,30 +1512,33 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   desc: 'Send a polite restart warning to all players',
                   destructive: false,
                 },
-              ].map((macro, idx) => (
-                <div
-                  key={idx}
-                  className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-sm font-bold text-white">{macro.label}</span>
-                    </div>
-                    <p className="text-xs text-slate-400 mb-3">{macro.desc}</p>
-                    <div className="p-2 bg-slate-950 rounded-lg font-mono text-[11px] text-emerald-400 truncate mb-3">
-                      {macro.cmd}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => executeAndLog(macro.cmd)}
-                    className="w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] bg-slate-800 hover:bg-slate-700 text-slate-200"
+              ].map((macro, idx) => {
+                const effectiveCmd = prepareWorldAwareCommand(macro.cmd).command;
+                return (
+                  <div
+                    key={idx}
+                    className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 flex flex-col justify-between"
                   >
-                    Execute Macro
-                  </button>
-                </div>
-              ))}
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-sm font-bold text-white">{macro.label}</span>
+                      </div>
+                      <p className="text-xs text-slate-400 mb-3">{macro.desc}</p>
+                      <div className="p-2 bg-slate-950 rounded-lg font-mono text-[11px] text-emerald-400 truncate mb-3">
+                        {effectiveCmd}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => executeAndLog(effectiveCmd)}
+                      className="w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] bg-slate-800 hover:bg-slate-700 text-slate-200"
+                    >
+                      Execute Macro
+                    </button>
+                  </div>
+                );
+              })}
 
               {/* Daylight Cycle Toggle Macro Card (non-destructive, placed above destructive actions) */}
               <div className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 flex flex-col justify-between">
@@ -1520,6 +1785,89 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   </div>
                 )}
               </div>
+            </div>
+
+            {/* Console Worlds & Dimensions Config Card */}
+            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Compass className="w-4 h-4 text-cyan-400" />
+                    <span>Designated Worlds & Dimensions</span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-0.5">
+                    Designate server world, level, or dimension IDs to auto-populate console commands and autocomplete arguments.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleToggleAutoWorld}
+                  className={`py-1.5 px-3 rounded-xl text-xs font-semibold border transition-colors shrink-0 ${
+                    autoApplyWorld
+                      ? 'bg-cyan-950/50 border-cyan-700/60 text-cyan-300'
+                      : 'bg-slate-800 border-slate-700 text-slate-400'
+                  }`}
+                >
+                  Auto-Target: {autoApplyWorld ? 'ON' : 'OFF'}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {designatedWorlds.map((world) => {
+                  const isActive = activeWorld === world;
+                  return (
+                    <div
+                      key={world}
+                      className={`inline-flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-xl border text-xs font-mono transition-colors ${
+                        isActive
+                          ? 'bg-cyan-950/50 border-cyan-500/60 text-cyan-300 font-semibold'
+                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectActiveWorld(world)}
+                        title="Set as active console target world"
+                      >
+                        {isActive ? `✓ ${world}` : world}
+                      </button>
+                      {designatedWorlds.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDesignatedWorld(world)}
+                          className="text-slate-500 hover:text-red-400 transition-colors"
+                          aria-label={`Remove ${world}`}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleAddDesignatedWorld();
+                }}
+                className="flex gap-2"
+              >
+                <input
+                  type="text"
+                  value={quickWorldInput}
+                  onChange={(e) => setQuickWorldInput(e.target.value)}
+                  placeholder="Enter world/dimension ID (e.g. world, resource_world)..."
+                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                />
+                <button
+                  type="submit"
+                  className="py-2 px-4 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add World</span>
+                </button>
+              </form>
             </div>
           </div>
         )}

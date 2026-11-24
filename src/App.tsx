@@ -301,7 +301,18 @@ export default function App() {
     handleExecuteCommand(cmd);
   };
 
-  // Save / Update Server
+  // Save / Update Server (silent metadata updates avoid triggering re-ping/toast noise)
+  const handleUpdateServerMetadata = (server: MinecraftServer) => {
+    setServers((prevServers) => {
+      const updated = prevServers.map((s) => (s.id === server.id ? server : s));
+      saveServers(updated);
+      return updated;
+    });
+    if (selectedServer?.id === server.id) {
+      setSelectedServer(server);
+    }
+  };
+
   const handleSaveServer = (server: MinecraftServer) => {
     setServers((prevServers) => {
       const exists = prevServers.some((s) => s.id === server.id);
@@ -491,6 +502,7 @@ export default function App() {
             onOpenBroadcast={() => setIsBroadcastOpen(true)}
             onRefresh={() => handlePingServer(selectedServer)}
             onUpdateServer={handleSaveServer}
+            onUpdateServerMetadata={handleUpdateServerMetadata}
             onRouteResolved={updateServerRoute}
             isRefreshing={refreshingServers[selectedServer.id]}
           />
