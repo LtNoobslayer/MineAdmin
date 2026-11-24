@@ -411,12 +411,12 @@ function processClientSandboxCommand(command: string) {
     case 'gamerule': {
       const rule = parts[1];
       const val = parts[2]?.toLowerCase();
-      if (rule === 'doDaylightCycle') {
+      if (rule === 'doDaylightCycle' || rule === 'advance_time' || rule === 'minecraft:advance_time') {
         if (val === 'true' || val === 'false') {
           localSandboxState.daylightCycle = val === 'true';
-          output = `Gamerule doDaylightCycle is now set to: ${localSandboxState.daylightCycle}`;
+          output = `Gamerule ${rule} is now set to: ${localSandboxState.daylightCycle}`;
         } else {
-          output = `Gamerule doDaylightCycle is currently set to: ${localSandboxState.daylightCycle}`;
+          output = `Gamerule ${rule} is currently set to: ${localSandboxState.daylightCycle}`;
         }
       } else {
         output = val ? `Gamerule ${rule} is now set to: ${val}` : `Queried gamerule ${rule || ''}`;
@@ -514,6 +514,7 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
         whitelist: [...localSandboxState.whitelist],
         whitelistEnabled: localSandboxState.whitelistEnabled,
         daylightCycle: localSandboxState.daylightCycle,
+        daylightRule: 'doDaylightCycle',
         logs: [...localSandboxState.logs],
         worldSpawn: localSandboxState.worldSpawn,
         tps: localSandboxState.tps,

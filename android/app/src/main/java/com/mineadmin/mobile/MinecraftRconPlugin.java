@@ -212,6 +212,7 @@ public class MinecraftRconPlugin extends Plugin {
             Integer timeTicks = null;
             String timeOfDay = null;
             Boolean daylightCycle = null;
+            String daylightRule = null;
 
             if (rconPassword != null && !rconPassword.isEmpty()) {
                 try (RconSession session = new RconSession(host, rconPort, rconPassword)) {
@@ -239,27 +240,65 @@ public class MinecraftRconPlugin extends Plugin {
                     } catch (Exception ignored) {
                     }
 
-                    // 3. Query TPS (Paper/Spigot/Purpur)
+                    // 3. Query TPS across Paper/Spigot, Forge, NeoForge, and Vanilla /tick query
                     try {
                         String tpsOut = stripSectionCodes(session.sendCommand("tps"));
                         tpsValue = parseTpsOutput(tpsOut);
-                    } catch (Exception ignored) {
-                    }
-
-                    // 4. Query world daytime ticks
-                    try {
-                        String timeOut = stripSectionCodes(session.sendCommand("time query daytime"));
-                        timeTicks = parseTimeTicksOutput(timeOut);
-                        if (timeTicks != null) {
-                            timeOfDay = classifyTimeOfDay(timeTicks);
+                        if (tpsValue == null) {
+                            String forgeOut = stripSectionCodes(session.sendCommand("forge tps"));
+                            tpsValue = parseForgeTpsOutput(forgeOut);
+                        }
+                        if (tpsValue == null) {
+                            String neoOut = stripSectionCodes(session.sendCommand("neoforge tps"));
+                            tpsValue = parseForgeTpsOutput(neoOut);
+                        }
+                        if (tpsValue == null) {
+                            String tickOut = stripSectionCodes(session.sendCommand("tick query"));
+                            tpsValue = parseTickQueryTpsOutput(tickOut);
                         }
                     } catch (Exception ignored) {
                     }
 
-                    // 5. Query doDaylightCycle gamerule
+                    // 4. Query world daytime ticks (1.13-1.21.x + 26.x World Clocks & Timelines)
+                    try {
+                        String[] timeCommands = new String[] {
+                            "time query daytime",
+                            "time of minecraft:overworld query minecraft:day",
+                            "time of minecraft:overworld query time",
+                            "time query time"
+                        };
+                        for (String cmd : timeCommands) {
+                            String timeOut = stripSectionCodes(session.sendCommand(cmd));
+                            Integer parsed = parseTimeTicksOutput(timeOut);
+                            if (parsed != null) {
+                                timeTicks = ((parsed % 24000) + 24000) % 24000;
+                                timeOfDay = classifyTimeOfDay(timeTicks);
+                                break;
+                            }
+                        }
+                    } catch (Exception ignored) {
+                    }
+
+                    // 5. Query daylight gamerule (legacy doDaylightCycle or 1.21.11+/26.x advance_time)
                     try {
                         String dcOut = stripSectionCodes(session.sendCommand("gamerule doDaylightCycle"));
                         daylightCycle = parseGameruleBoolean(dcOut);
+                        if (daylightCycle != null) {
+                            daylightRule = "doDaylightCycle";
+                        } else {
+                            String atOut = stripSectionCodes(session.sendCommand("gamerule advance_time"));
+                            daylightCycle = parseGameruleBoolean(atOut);
+                            if (daylightCycle != null) {
+                                daylightRule = "advance_time";
+                            } else {
+                                // Check whether advance_time or doDaylightCycle is registered on 26.x
+                                String atNamespacedOut = stripSectionCodes(session.sendCommand("gamerule minecraft:advance_time"));
+                                daylightCycle = parseGameruleBoolean(atNamespacedOut);
+                                if (daylightCycle != null) {
+                                    daylightRule = "advance_time";
+                                }
+                            }
+                        }
                     } catch (Exception ignored) {
                     }
                 } catch (Exception e) {
@@ -328,6 +367,9 @@ public class MinecraftRconPlugin extends Plugin {
             }
             if (daylightCycle != null) {
                 result.put("daylightCycle", daylightCycle);
+            }
+            if (daylightRule != null) {
+                result.put("daylightRule", daylightRule);
             }
             call.resolve(result);
         });
@@ -793,11 +835,7 @@ public class MinecraftRconPlugin extends Plugin {
     }
 
     private static Double parseTpsOutput(String output) {
-        if (output == null || output.isEmpty()) return null;
-        String lower = output.toLowerCase(Locale.ROOT);
-        if (lower.contains("unknown") || lower.contains("incomplete command")) {
-            return null;
-        }
+        if (output == null || output.isEmpty() || isCommandErrorOutput(output)) return null;
         int colonIdx = output.indexOf(':');
         String target = colonIdx >= 0 ? output.substring(colonIdx + 1) : output;
         Matcher m = Pattern.compile("\\*?(\\d+(?:\\.\\d+)?)").matcher(target);
@@ -811,20 +849,95 @@ public class MinecraftRconPlugin extends Plugin {
         return null;
     }
 
-    private static Integer parseTimeTicksOutput(String output) {
-        if (output == null || output.isEmpty()) return null;
-        Matcher m = Pattern.compile("the time is\\s+(\\d+)", Pattern.CASE_INSENSITIVE).matcher(output);
-        if (m.find()) {
+    private static Double parseForgeTpsOutput(String output) {
+        if (output == null || output.isEmpty() || isCommandErrorOutput(output)) return null;
+        Matcher overall = Pattern.compile("Overall:.*?Mean TPS:\\s*(\\d+(?:\\.\\d+)?)", Pattern.CASE_INSENSITIVE | Pattern.DOTALL).matcher(output);
+        if (overall.find()) {
             try {
-                return Integer.parseInt(m.group(1));
+                double val = Double.parseDouble(overall.group(1));
+                return Math.min(20.0, Math.max(0.0, val));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        Matcher anyMean = Pattern.compile("Mean TPS:\\s*(\\d+(?:\\.\\d+)?)", Pattern.CASE_INSENSITIVE).matcher(output);
+        if (anyMean.find()) {
+            try {
+                double val = Double.parseDouble(anyMean.group(1));
+                return Math.min(20.0, Math.max(0.0, val));
             } catch (NumberFormatException ignored) {
             }
         }
         return null;
     }
 
+    private static Double parseTickQueryTpsOutput(String output) {
+        if (output == null || output.isEmpty() || isCommandErrorOutput(output)) return null;
+        double targetRate = 20.0;
+        Matcher rateMatcher = Pattern.compile("Target tick rate:\\s*(\\d+(?:\\.\\d+)?)", Pattern.CASE_INSENSITIVE).matcher(output);
+        if (rateMatcher.find()) {
+            try {
+                targetRate = Double.parseDouble(rateMatcher.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        Matcher avgMatcher = Pattern.compile("Average time per tick:\\s*(\\d+(?:\\.\\d+)?)\\s*ms", Pattern.CASE_INSENSITIVE).matcher(output);
+        if (avgMatcher.find()) {
+            try {
+                double avgMspt = Double.parseDouble(avgMatcher.group(1));
+                double budgetMs = 1000.0 / Math.max(1.0, targetRate);
+                double tps = avgMspt <= budgetMs ? targetRate : Math.min(targetRate, 1000.0 / avgMspt);
+                return Math.round(Math.max(0.0, tps) * 100.0) / 100.0;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static Integer parseTimeTicksOutput(String output) {
+        if (output == null || output.isEmpty() || isCommandErrorOutput(output)) return null;
+
+        Matcher legacy = Pattern.compile("the time is\\s+(\\d+)", Pattern.CASE_INSENSITIVE).matcher(output);
+        if (legacy.find()) {
+            try {
+                return Integer.parseInt(legacy.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        Matcher modern = Pattern.compile("(?:is at|is|:)\\s+(\\d+)t?\\b", Pattern.CASE_INSENSITIVE).matcher(output);
+        if (modern.find()) {
+            try {
+                return Integer.parseInt(modern.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        // Strip namespaced resource ids (e.g. minecraft:overworld) then match integer value
+        String cleaned = output.replaceAll("[a-z0-9_.-]+:[a-z0-9_./-]+", " ");
+        Matcher fallback = Pattern.compile("\\b(\\d+)t?\\b").matcher(cleaned);
+        if (fallback.find()) {
+            try {
+                return Integer.parseInt(fallback.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static boolean isCommandErrorOutput(String output) {
+        if (output == null) return true;
+        String lower = output.toLowerCase(Locale.ROOT);
+        return lower.contains("unknown")
+                || lower.contains("incomplete")
+                || lower.contains("incorrect")
+                || lower.contains("invalid")
+                || lower.contains("no such")
+                || lower.contains("not found")
+                || lower.contains("failed");
+    }
+
     private static Boolean parseGameruleBoolean(String output) {
-        if (output == null || output.isEmpty()) return null;
+        if (output == null || output.isEmpty() || isCommandErrorOutput(output)) return null;
         Matcher m = Pattern.compile("\\b(true|false)\\b", Pattern.CASE_INSENSITIVE).matcher(output);
         Boolean lastMatch = null;
         while (m.find()) {

@@ -75,6 +75,65 @@ export default function App() {
   const [showAppInfo, setShowAppInfo] = useState(false);
   const feedbackTimerRef = useRef<number | null>(null);
 
+  const backStateRef = useRef({
+    isVaultLocked: false,
+    hasModal: false,
+    hasSelectedServer: false,
+    closeTopModal: () => {},
+    exitServerView: () => {},
+  });
+
+  backStateRef.current = {
+    isVaultLocked,
+    hasModal: Boolean(
+      destructivePrompt ||
+        selectedPlayer ||
+        isBroadcastOpen ||
+        isAddServerOpen ||
+        editingServer ||
+        isVaultModalOpen
+    ),
+    hasSelectedServer: Boolean(selectedServer),
+    closeTopModal: () => {
+      if (destructivePrompt) {
+        setDestructivePrompt(null);
+      } else if (selectedPlayer) {
+        setSelectedPlayer(null);
+      } else if (isBroadcastOpen) {
+        setIsBroadcastOpen(false);
+      } else if (isAddServerOpen || editingServer) {
+        setIsAddServerOpen(false);
+        setEditingServer(null);
+      } else if (isVaultModalOpen) {
+        setIsVaultModalOpen(false);
+      }
+    },
+    exitServerView: () => {
+      setSelectedServer(null);
+      setSelectedServerTab('overview');
+    },
+  };
+
+  useEffect(() => {
+    const win = window as Window & { __mineadminHandleBack?: () => boolean };
+    win.__mineadminHandleBack = () => {
+      const state = backStateRef.current;
+      if (state.isVaultLocked) return false;
+      if (state.hasModal) {
+        state.closeTopModal();
+        return true;
+      }
+      if (state.hasSelectedServer) {
+        state.exitServerView();
+        return true;
+      }
+      return false;
+    };
+    return () => {
+      delete win.__mineadminHandleBack;
+    };
+  }, []);
+
   // Load servers purely from encrypted on-device storage & resolve active routes on native Android
   useEffect(() => {
     const loaded = loadServers();

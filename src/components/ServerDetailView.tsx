@@ -102,6 +102,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     whitelist: string[];
     whitelistEnabled: boolean;
     daylightCycle: boolean | null;
+    daylightRule: 'doDaylightCycle' | 'advance_time';
     worldSpawn?: { x: number; y: number; z: number } | null;
     tps?: number | null;
     timeTicks?: number | null;
@@ -112,6 +113,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     whitelist: [],
     whitelistEnabled: true,
     daylightCycle: null,
+    daylightRule: 'doDaylightCycle',
     worldSpawn: server.worldSpawn || server.cachedStatus?.worldSpawn || null,
     tps: server.cachedStatus?.tps || null,
     timeTicks: server.cachedStatus?.timeTicks || null,
@@ -158,6 +160,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
           whitelist: Array.isArray(data.whitelist) ? data.whitelist : prev.whitelist,
           whitelistEnabled: data.whitelistEnabled !== undefined ? data.whitelistEnabled : prev.whitelistEnabled,
           daylightCycle: data.daylightCycle !== undefined ? data.daylightCycle : prev.daylightCycle,
+          daylightRule: data.daylightRule === 'advance_time' || data.daylightRule === 'doDaylightCycle'
+            ? data.daylightRule
+            : prev.daylightRule,
           logs: Array.isArray(data.logs) && data.logs.length > 0 ? data.logs : prev.logs,
           worldSpawn: data.worldSpawn !== undefined ? data.worldSpawn : prev.worldSpawn,
           tps: data.tps !== undefined ? data.tps : prev.tps,
@@ -424,25 +429,30 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
           </div>
 
           {/* Quick Metrics Bar & Refresh */}
-          <div className="flex items-center gap-3 self-end sm:self-center">
-            <div className="flex items-center gap-4 text-xs font-mono bg-slate-950/60 border border-slate-800 px-3.5 py-2 rounded-xl">
-              <div>
+          <div className="flex items-center gap-2.5 self-end sm:self-center max-w-full">
+            <div className="flex items-center gap-3 sm:gap-4 text-xs font-mono bg-slate-950/60 border border-slate-800 px-3 sm:px-3.5 py-2 rounded-xl overflow-x-auto tab-scrollbar">
+              <div className="shrink-0">
                 <span className="text-slate-500 block text-[10px]">PLAYERS</span>
                 <span className="text-slate-200 font-bold tabular-nums">
                   {isOnline ? `${sandboxData.players.length || status?.playersOnline || 0} / ${status?.playersMax ?? 0}` : '0 / 0'}
                 </span>
               </div>
-              <div className="w-px h-6 bg-slate-800" />
-              <div>
-                <span className="text-slate-500 block text-[10px]">
-                  {effectiveTps !== null && effectiveTps !== undefined ? 'TPS' : 'VERSION'}
-                </span>
-                <span className="text-emerald-400 font-bold tabular-nums truncate max-w-[90px] block">
-                  {effectiveTps !== null && effectiveTps !== undefined ? effectiveTps.toFixed(2) : (status?.version || 'Paper')}
+              <div className="w-px h-6 bg-slate-800 shrink-0" />
+              <div className="shrink-0">
+                <span className="text-slate-500 block text-[10px]">TPS</span>
+                <span className="text-emerald-400 font-bold tabular-nums">
+                  {effectiveTps !== null && effectiveTps !== undefined ? effectiveTps.toFixed(2) : '--'}
                 </span>
               </div>
-              <div className="w-px h-6 bg-slate-800" />
-              <div>
+              <div className="w-px h-6 bg-slate-800 shrink-0" />
+              <div className="shrink-0">
+                <span className="text-slate-500 block text-[10px]">VERSION</span>
+                <span className="text-slate-200 font-bold truncate max-w-[110px] block">
+                  {status?.version || '--'}
+                </span>
+              </div>
+              <div className="w-px h-6 bg-slate-800 shrink-0" />
+              <div className="shrink-0">
                 <span className="text-slate-500 block text-[10px]">LATENCY</span>
                 <span className="text-cyan-400 font-bold tabular-nums">
                   {status?.pingMs !== undefined ? `${status.pingMs}ms` : '--'}
@@ -456,7 +466,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 fetchServerDetails();
               }}
               disabled={isRefreshing}
-              className={`p-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition-colors border border-slate-700 ${
+              className={`p-2.5 shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition-colors border border-slate-700 ${
                 isRefreshing ? 'animate-spin text-emerald-400' : ''
               }`}
               title="Refresh telemetry"
@@ -470,7 +480,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
       {/* Mobile-Friendly Navigation Tabs */}
       <div className="shrink-0 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-2 sm:px-6">
-        <div className="max-w-7xl mx-auto flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar py-2">
+        <div className="max-w-7xl mx-auto flex items-center gap-1.5 sm:gap-2 overflow-x-auto tab-scrollbar py-2 pb-2.5">
           {[
             { id: 'overview', label: 'Status & Metrics', icon: Activity },
             { id: 'console', label: 'RCON Console', icon: Terminal, count: sandboxData.logs.length },
@@ -522,36 +532,37 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               </div>
             </div>
 
-            {/* Performance KPI Grid - Real Live Values Only */}
+            {/* Performance KPI Grid - Consistent Across All Server Types */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              {/* Card 1: Live TPS or Server Software */}
-              {effectiveTps !== null && effectiveTps !== undefined ? (
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                  <div className="flex items-center justify-between text-slate-400 mb-1">
-                    <span className="text-xs font-medium">Ticks Per Second</span>
-                    <Activity className="w-4 h-4 text-emerald-400" />
-                  </div>
-                  <div className="text-2xl font-bold font-mono text-emerald-400 tabular-nums">
-                    {effectiveTps.toFixed(2)}
-                  </div>
-                  <span className="text-[11px] text-slate-500">Live tick rate (Target: 20.00 TPS)</span>
+              {/* Card 1: Server Software & Version (Always Shown) */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                <div className="flex items-center justify-between text-slate-400 mb-1">
+                  <span className="text-xs font-medium">Server Software</span>
+                  <ServerIcon className="w-4 h-4 text-emerald-400" />
                 </div>
-              ) : (
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                  <div className="flex items-center justify-between text-slate-400 mb-1">
-                    <span className="text-xs font-medium">Server Software</span>
-                    <ServerIcon className="w-4 h-4 text-emerald-400" />
-                  </div>
-                  <div className="text-xl sm:text-2xl font-bold font-mono text-white truncate">
-                    {status?.version || 'Paper / Java'}
-                  </div>
-                  <span className="text-[11px] text-slate-500">
-                    {status?.protocol ? `Protocol version ${status.protocol}` : 'Standard TCP Handshake'}
-                  </span>
+                <div className="text-lg sm:text-xl font-bold font-mono text-white truncate">
+                  {status?.version || '--'}
                 </div>
-              )}
+                <span className="text-[11px] text-slate-500">
+                  {status?.protocol ? `Protocol ${status.protocol}` : 'Standard TCP Handshake'}
+                </span>
+              </div>
 
-              {/* Card 2: Network Latency */}
+              {/* Card 2: Ticks Per Second (Always Shown) */}
+              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
+                <div className="flex items-center justify-between text-slate-400 mb-1">
+                  <span className="text-xs font-medium">Ticks Per Second</span>
+                  <Activity className="w-4 h-4 text-emerald-400" />
+                </div>
+                <div className="text-2xl font-bold font-mono text-emerald-400 tabular-nums">
+                  {effectiveTps !== null && effectiveTps !== undefined ? effectiveTps.toFixed(2) : '--'}
+                </div>
+                <span className="text-[11px] text-slate-500">
+                  {effectiveTps !== null && effectiveTps !== undefined ? 'Target: 20.00 TPS' : 'Awaiting RCON /tick poll'}
+                </span>
+              </div>
+
+              {/* Card 3: Network Latency */}
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
                 <div className="flex items-center justify-between text-slate-400 mb-1">
                   <span className="text-xs font-medium">Network Latency</span>
@@ -563,7 +574,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 <span className="text-[11px] text-slate-500">Measured TCP handshake ping</span>
               </div>
 
-              {/* Card 3: Connected Players */}
+              {/* Card 4: Connected Players */}
               <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
                 <div className="flex items-center justify-between text-slate-400 mb-1">
                   <span className="text-xs font-medium">Online Player Load</span>
@@ -581,20 +592,6 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     }}
                   />
                 </div>
-              </div>
-
-              {/* Card 4: RCON Console Session */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-slate-400 mb-1">
-                  <span className="text-xs font-medium">RCON Console</span>
-                  <Terminal className="w-4 h-4 text-amber-400" />
-                </div>
-                <div className="text-xl sm:text-2xl font-bold font-mono text-amber-300 truncate">
-                  Port {server.rconPort}
-                </div>
-                <span className="text-[11px] text-slate-500">
-                  {sandboxData.logs.length} events in active stream
-                </span>
               </div>
 
               {/* Optional live telemetry - only rendered if actually reported */}
@@ -651,11 +648,11 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   <span>World State & Atmosphere</span>
                 </h3>
                 <div className="space-y-3">
-                  {/* Weather Condition */}
-                  <div className="flex items-center justify-between p-3 bg-slate-950 rounded-xl text-xs">
+                  {/* Weather Controls (Java Edition has no /weather query RCON command) */}
+                  <div className="flex items-center justify-between gap-2 p-3 bg-slate-950 rounded-xl text-xs">
                     <div>
-                      <span className="text-slate-400 block mb-0.5">Weather State</span>
-                      {status?.weather ? (
+                      <span className="text-slate-400 block mb-0.5">Weather Controls</span>
+                      {server.isSandbox && status?.weather ? (
                         <div className="flex items-center gap-1.5 mt-0.5">
                           {status.weather === 'thunder' ? (
                             <span className="text-purple-400 font-semibold flex items-center gap-1">
@@ -672,16 +669,16 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                           )}
                         </div>
                       ) : (
-                        <span className="text-slate-500 text-[11px]">Unpolled · Quick Actions Available</span>
+                        <span className="text-slate-500 text-[11px]">Set server weather via RCON</span>
                       )}
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         onClick={() => executeAndLog('/weather clear')}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                         title="Set clear weather"
                       >
-                        Set Clear
+                        Clear
                       </button>
                       <button
                         onClick={() => executeAndLog('/weather rain')}
@@ -689,6 +686,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                         title="Set rain"
                       >
                         Rain
+                      </button>
+                      <button
+                        onClick={() => executeAndLog('/weather thunder')}
+                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
+                        title="Set thunderstorm"
+                      >
+                        Thunder
                       </button>
                     </div>
                   </div>
@@ -912,7 +916,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             {/* Console Toolbar: Filters, Auto-scroll, Clear */}
             <div className="flex items-center justify-between gap-1.5 bg-slate-900/90 border border-slate-800 p-2 sm:p-2.5 rounded-xl shrink-0">
               {/* Level Filter Buttons */}
-              <div className="flex items-center gap-1 overflow-x-auto no-scrollbar">
+              <div className="flex items-center gap-1 overflow-x-auto tab-scrollbar">
                 {(['ALL', 'INFO', 'WARN', 'ERROR', 'CHAT'] as const).map((lvl) => (
                   <button
                     key={lvl}
@@ -1284,7 +1288,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                       onClick={() => {
                         const nextState = !(sandboxData.daylightCycle ?? true);
                         setSandboxData((prev) => ({ ...prev, daylightCycle: nextState }));
-                        executeAndLog(`/gamerule doDaylightCycle ${nextState}`);
+                        executeAndLog(`/gamerule ${sandboxData.daylightRule} ${nextState}`);
                       }}
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
                         sandboxData.daylightCycle === false
@@ -1311,7 +1315,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     )
                   </p>
                   <div className="p-2 bg-slate-950 rounded-lg font-mono text-[11px] text-emerald-400 truncate mb-3">
-                    /gamerule doDaylightCycle {sandboxData.daylightCycle === false ? 'false' : 'true'}
+                    /gamerule {sandboxData.daylightRule} {sandboxData.daylightCycle === false ? 'false' : 'true'}
                   </div>
                 </div>
 
@@ -1320,7 +1324,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     type="button"
                     onClick={() => {
                       setSandboxData((prev) => ({ ...prev, daylightCycle: true }));
-                      executeAndLog('/gamerule doDaylightCycle true');
+                      executeAndLog(`/gamerule ${sandboxData.daylightRule} true`);
                     }}
                     className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] border ${
                       sandboxData.daylightCycle === true
@@ -1334,7 +1338,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     type="button"
                     onClick={() => {
                       setSandboxData((prev) => ({ ...prev, daylightCycle: false }));
-                      executeAndLog('/gamerule doDaylightCycle false');
+                      executeAndLog(`/gamerule ${sandboxData.daylightRule} false`);
                     }}
                     className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] border ${
                       sandboxData.daylightCycle === false
