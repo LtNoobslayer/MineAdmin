@@ -16,8 +16,8 @@ export const DEFAULT_SERVERS: MinecraftServer[] = [
     isSandbox: true,
     notes: 'Simulated high-activity survival community with active online players and real-time world events.',
     worldSpawn: { x: 140, y: 68, z: -200 },
-    worldNames: ['minecraft:overworld', 'minecraft:the_nether', 'minecraft:the_end'],
-    activeWorld: 'minecraft:overworld',
+    worldNames: ['world', 'world_nether', 'world_the_end'],
+    activeWorld: 'world',
     autoApplyWorldContext: true,
     cachedStatus: {
       online: true,

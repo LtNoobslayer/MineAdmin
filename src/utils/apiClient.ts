@@ -309,7 +309,7 @@ function processClientSandboxCommand(command: string) {
     id: 'cmd_' + Date.now(),
     timestamp: timeStr,
     level: 'COMMAND',
-    text: `/${cleanCmd}`,
+    text: cleanCmd.startsWith('?') ? cleanCmd : `/${cleanCmd}`,
     source: 'admin',
   });
 
@@ -328,8 +328,9 @@ function processClientSandboxCommand(command: string) {
 
   let output = '';
   switch (root) {
+    case '?':
     case 'help':
-      output = 'Available: /tps, /list, /weather, /time, /execute, /gamemode, /op, /deop, /kick, /ban, /whitelist, /gamerule, /save-all, /stop';
+      output = 'Available: ?, /tps, /list, /weather, /time, /execute, /gamemode, /op, /deop, /kick, /ban, /whitelist, /gamerule, /save-all, /stop';
       break;
     case 'tps':
       output = `§6TPS from last 1m, 5m, 15m: §a${localSandboxState.tps.toFixed(2)}, §a19.99, §a20.00\n§7Memory: §e3420MB/8192MB §7(42%)`;
@@ -338,11 +339,16 @@ function processClientSandboxCommand(command: string) {
       output = `There are ${localSandboxState.players.length} of a max of ${localSandboxState.playersMax} players online: ${localSandboxState.players.map((p) => p.username).join(', ')}`;
       break;
     case 'time': {
-      // Handle both `/time <action> <val>` and 26.1+ `/time of <clock> <action> <val>`
+      // Handle `/time <action> [val] [world]` as well as `/time of <clock> <action> [val]`
       const hasOf = parts[1]?.toLowerCase() === 'of';
-      const clockName = hasOf ? parts[2] : targetDimension;
       const action = (hasOf ? parts[3] : parts[1])?.toLowerCase();
-      const val = (hasOf ? parts[4] : parts[2])?.toLowerCase() || 'day';
+      const hasTrailingVal = action === 'set' || action === 'add' || action === 'query' || action === 'rate';
+      const val = (hasOf ? parts[4] : hasTrailingVal ? parts[2] : undefined)?.toLowerCase() || 'day';
+      const clockName = hasOf
+        ? parts[2]
+        : hasTrailingVal
+        ? parts[3] || targetDimension
+        : parts[2] || targetDimension;
       const scopeNote = clockName ? ` (${clockName})` : '';
 
       if (action === 'set') {
@@ -351,6 +357,8 @@ function processClientSandboxCommand(command: string) {
         else if (val === 'night') { localSandboxState.timeOfDay = 'night'; localSandboxState.timeTicks = 13000; }
         else if (val === 'midnight') { localSandboxState.timeOfDay = 'midnight'; localSandboxState.timeTicks = 18000; }
         output = `Set the time to ${val}${scopeNote}`;
+      } else if (action === 'pause' || action === 'resume') {
+        output = `Time clock ${action === 'pause' ? 'paused' : 'resumed'}${scopeNote}`;
       } else {
         output = `The time is ${localSandboxState.timeTicks} ticks (${localSandboxState.timeOfDay})${scopeNote}`;
       }

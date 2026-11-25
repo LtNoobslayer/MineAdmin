@@ -25,18 +25,18 @@ export interface WorldContextApplyResult {
 }
 
 export const DEFAULT_WORLD_NAMES = [
-  'minecraft:overworld',
-  'minecraft:the_nether',
-  'minecraft:the_end',
-];
-
-export const WORLD_PRESETS = [
-  'minecraft:overworld',
-  'minecraft:the_nether',
-  'minecraft:the_end',
   'world',
   'world_nether',
   'world_the_end',
+];
+
+export const WORLD_PRESETS = [
+  'world',
+  'world_nether',
+  'world_the_end',
+  'minecraft:overworld',
+  'minecraft:the_nether',
+  'minecraft:the_end',
 ];
 
 export const MINECRAFT_VERSION_PRESETS = [
@@ -223,7 +223,18 @@ const CONSOLE_WORLD_COMMANDS = new Set([
   'spreadplayers',
 ]);
 
-export function commandNeedsWorldContext(command: string): boolean {
+function resolveDimensionForExecute(worldName: string): string | null {
+  const trimmed = worldName.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes(':')) return trimmed;
+  const lower = trimmed.toLowerCase();
+  if (lower === 'world' || lower === 'overworld') return 'minecraft:overworld';
+  if (lower === 'world_nether' || lower === 'the_nether' || lower === 'nether') return 'minecraft:the_nether';
+  if (lower === 'world_the_end' || lower === 'the_end' || lower === 'end') return 'minecraft:the_end';
+  return null;
+}
+
+export function commandNeedsWorldContext(command: string, designatedWorlds: string[] = []): boolean {
   const trimmed = command.trim();
   if (!trimmed) return false;
   const body = trimmed.startsWith('/') ? trimmed.slice(1).trim() : trimmed;
@@ -232,8 +243,26 @@ export function commandNeedsWorldContext(command: string): boolean {
 
   const root = parts[0].toLowerCase();
   if (root === 'execute') return false;
-  if (root === 'time' && parts[1]?.toLowerCase() === 'of') return false;
   if (root === 'clone' && (parts.includes('from') || parts.includes('to'))) return false;
+
+  if (root === 'time') {
+    const action = parts[1]?.toLowerCase();
+    if (!action || action === 'of') return false;
+    const knownWorlds = new Set(
+      [...DEFAULT_WORLD_NAMES, ...WORLD_PRESETS, ...designatedWorlds].map((w) => w.toLowerCase())
+    );
+    const lastToken = parts[parts.length - 1]?.toLowerCase() || '';
+    if (knownWorlds.has(lastToken)) return false;
+
+    if (action === 'pause' || action === 'resume') {
+      return parts.length === 2;
+    }
+    if (action === 'set' || action === 'add' || action === 'query' || action === 'rate') {
+      return parts.length === 3;
+    }
+    return false;
+  }
+
   if (CONSOLE_WORLD_COMMANDS.has(root)) return true;
 
   if (root === 'tp' || root === 'teleport') {
@@ -252,6 +281,7 @@ export function applyWorldContextToCommand(
     version?: string;
     protocol?: number;
     manualVersion?: string;
+    worlds?: string[];
   }
 ): WorldContextApplyResult {
   const trimmed = rawCommand.trim();
@@ -268,7 +298,7 @@ export function applyWorldContextToCommand(
   }
 
   const root = parts[0].toLowerCase();
-  if (!commandNeedsWorldContext(trimmed)) {
+  if (!commandNeedsWorldContext(trimmed, options.worlds)) {
     return { command: rawCommand, wasModified: false };
   }
 
@@ -279,21 +309,61 @@ export function applyWorldContextToCommand(
   );
   const prefix = hasLeadingSlash ? '/' : '';
 
-  // On Minecraft 26.1+, `/time` supports native `of <clock>` scoping
-  if (root === 'time' && versionAtLeast(parsedVersion, '26.1')) {
-    const rest = parts.slice(1).join(' ');
+  // `/time <action> [value] <world>` is used on 26.1+ and Paper/Bukkit multiworld servers
+  if (root === 'time') {
+    if (versionAtLeast(parsedVersion, '26.1') || !targetWorld.includes(':')) {
+      return {
+        command: `${prefix}${body} ${targetWorld}`,
+        wasModified: true,
+        targetWorld,
+      };
+    }
     return {
-      command: `${prefix}time of ${targetWorld}${rest ? ` ${rest}` : ''}`,
+      command: `${prefix}execute in ${targetWorld} run ${body}`,
       wasModified: true,
       targetWorld,
     };
   }
 
+  const dimensionId = resolveDimensionForExecute(targetWorld);
+  if (!dimensionId) {
+    return { command: rawCommand, wasModified: false };
+  }
+
   return {
-    command: `${prefix}execute in ${targetWorld} run ${body}`,
+    command: `${prefix}execute in ${dimensionId} run ${body}`,
     wasModified: true,
     targetWorld,
   };
+}
+
+export interface ConsoleTranslateResult {
+  command: string;
+  wasTranslated: boolean;
+  reason?: string;
+}
+
+/**
+ * Translates commands whose console syntax differs from in-game chat syntax.
+ * Specifically, `/help [args]` is invoked as `? [args]` in the server console.
+ */
+export function translateConsoleCommand(rawCommand: string): ConsoleTranslateResult {
+  const trimmed = rawCommand.trim();
+  if (!trimmed) {
+    return { command: rawCommand, wasTranslated: false };
+  }
+
+  const helpMatch = trimmed.match(/^\/?help(?:\s+([\s\S]+))?$/i);
+  if (helpMatch) {
+    const args = helpMatch[1]?.trim();
+    return {
+      command: args ? `? ${args}` : '?',
+      wasTranslated: true,
+      reason: 'Console help uses ? instead of /help',
+    };
+  }
+
+  return { command: rawCommand, wasTranslated: false };
 }
 
 interface CommandDef {
@@ -962,8 +1032,19 @@ const COMMAND_DEFINITIONS: CommandDef[] = [
   },
   {
     command: 'help',
-    syntax: '/help [command]',
-    description: 'Lists available commands and usage syntax',
+    syntax: '? [command|page]',
+    description: 'Lists commands & usage (autofills/sends as ? in console)',
+    args: (tokens, _ctx, version) => {
+      if (tokens.length === 2) {
+        return getVisibleCommands(version).map((c) => arg(c.command, c.description));
+      }
+      return [];
+    },
+  },
+  {
+    command: '?',
+    syntax: '? [command|page]',
+    description: 'Console help command (replaces /help)',
     args: (tokens, _ctx, version) => {
       if (tokens.length === 2) {
         return getVisibleCommands(version).map((c) => arg(c.command, c.description));
@@ -1529,8 +1610,8 @@ const COMMAND_DEFINITIONS: CommandDef[] = [
   },
   {
     command: 'time',
-    syntax: '/time <set|add|query> <value>',
-    description: 'Controls world clock (Console auto-targets selected world)',
+    syntax: '/time <set|add|query> <value> [world]',
+    description: 'Controls world clock (supports trailing world name, e.g. /time set day world)',
     needsWorldContext: true,
     args: (tokens, ctx, version) => {
       const is26Plus = versionAtLeast(version, '26.1');
@@ -1541,31 +1622,39 @@ const COMMAND_DEFINITIONS: CommandDef[] = [
           arg('query', 'Query current time value', 'subcommand'),
         ];
         if (is26Plus) {
-          list.unshift(arg('of', 'Target specific world clock (26.1+)', 'subcommand'));
           list.push(
             arg('pause', 'Pause world clock progression (26.1+)', 'subcommand'),
             arg('resume', 'Resume world clock progression (26.1+)', 'subcommand'),
-            arg('rate', 'Set world clock speed multiplier (26.1+)', 'subcommand')
+            arg('rate', 'Set world clock speed multiplier (26.1+)', 'subcommand'),
+            arg('of', 'Inspect specific world clock info (26.1+)', 'subcommand')
           );
         }
         return list;
       }
 
-      if (is26Plus && tokens[1]?.toLowerCase() === 'of') {
+      const action = tokens[1]?.toLowerCase();
+
+      if (is26Plus && action === 'of') {
         if (tokens.length === 3) {
-          return getWorldSuggestions(ctx.worlds, ctx.activeWorld);
+          return [
+            ...getWorldSuggestions(ctx.worlds, ctx.activeWorld),
+            arg('minecraft:overworld', 'Vanilla Overworld clock', 'world'),
+          ];
         }
         if (tokens.length === 4) {
           return [
+            arg('query', 'Query clock info', 'subcommand'),
             arg('set', 'Set clock time', 'subcommand'),
             arg('add', 'Add ticks to clock', 'subcommand'),
-            arg('query', 'Query clock time', 'subcommand'),
             arg('pause', 'Pause clock', 'subcommand'),
             arg('resume', 'Resume clock', 'subcommand'),
             arg('rate', 'Set clock speed multiplier', 'subcommand'),
           ];
         }
         const clockAction = tokens[3]?.toLowerCase();
+        if (tokens.length === 5 && clockAction === 'query') {
+          return [arg('minecraft:day', 'Daytime timeline'), arg('time', 'Elapsed ticks'), arg('daytime', 'Time of day ticks'), arg('day', 'Days elapsed')];
+        }
         if (tokens.length === 5 && clockAction === 'set') {
           return [
             arg('day', 'Morning sunrise (1000)'),
@@ -1574,31 +1663,40 @@ const COMMAND_DEFINITIONS: CommandDef[] = [
             arg('midnight', 'Midnight (18000)'),
           ];
         }
-        if (tokens.length === 5 && clockAction === 'query') {
-          return [arg('minecraft:day', 'Daytime timeline'), arg('time', 'Elapsed ticks'), arg('daytime', 'Time of day ticks'), arg('day', 'Days elapsed')];
-        }
         return [];
       }
 
-      const action = tokens[1]?.toLowerCase();
-      if (tokens.length === 3 && action === 'set') {
-        return [
-          arg('day', 'Morning sunrise (1000)'),
-          arg('noon', 'Midday sun (6000)'),
-          arg('night', 'Evening sunset (13000)'),
-          arg('midnight', 'Darkest midnight (18000)'),
-        ];
-      }
-      if (tokens.length === 3 && action === 'add') {
-        return [arg('1000', 'Add 1000 ticks'), arg('6000', 'Skip 6 hours'), arg('12000', 'Swap day/night')];
-      }
-      if (tokens.length === 3 && action === 'query') {
-        const qList = [arg('daytime', 'Ticks into current day'), arg('gametime', 'Total world age ticks'), arg('day', 'Total days elapsed')];
-        if (is26Plus) {
-          qList.unshift(arg('minecraft:day', 'Daytime timeline (26.1+)'), arg('time', 'Elapsed clock ticks'));
+      if (tokens.length === 3) {
+        if (action === 'set') {
+          return [
+            arg('day', 'Morning sunrise (1000)'),
+            arg('noon', 'Midday sun (6000)'),
+            arg('night', 'Evening sunset (13000)'),
+            arg('midnight', 'Darkest midnight (18000)'),
+          ];
         }
-        return qList;
+        if (action === 'add') {
+          return [arg('1000', 'Add 1000 ticks'), arg('6000', 'Skip 6 hours'), arg('12000', 'Swap day/night')];
+        }
+        if (action === 'query') {
+          const qList = [arg('daytime', 'Ticks into current day'), arg('gametime', 'Total world age ticks'), arg('day', 'Total days elapsed')];
+          if (is26Plus) {
+            qList.unshift(arg('minecraft:day', 'Daytime timeline (26.1+)'), arg('time', 'Elapsed clock ticks'));
+          }
+          return qList;
+        }
+        if (is26Plus && action === 'rate') {
+          return [arg('1', 'Normal clock speed (1x)'), arg('0.5', 'Half clock speed'), arg('2', 'Double clock speed'), arg('0', 'Freeze clock rate')];
+        }
+        if (is26Plus && (action === 'pause' || action === 'resume')) {
+          return getWorldSuggestions(ctx.worlds, ctx.activeWorld);
+        }
       }
+
+      if (tokens.length === 4 && (action === 'set' || action === 'add' || action === 'query' || (is26Plus && action === 'rate'))) {
+        return getWorldSuggestions(ctx.worlds, ctx.activeWorld);
+      }
+
       return [];
     },
   },
@@ -1765,7 +1863,7 @@ function getVisibleCommands(version: ParsedMinecraftVersion): CommandDef[] {
 
 function getEffectiveSyntax(def: CommandDef, version: ParsedMinecraftVersion): string {
   if (def.command === 'time' && versionAtLeast(version, '26.1')) {
-    return '/time [of <clock>] <set|add|query|pause|resume|rate> <value>';
+    return '/time <set|add|query|pause|resume|rate> [value] [world]';
   }
   return def.syntax;
 }
@@ -1800,6 +1898,40 @@ function evaluateTokens(
   return argSuggestions.filter((item) => item.text.toLowerCase().startsWith(query));
 }
 
+function formatRootCommandSuggestion(
+  def: CommandDef,
+  version: ParsedMinecraftVersion
+): AutocompleteSuggestion {
+  if (def.command === 'help') {
+    return {
+      text: '?',
+      displayText: '/help → ?',
+      description: def.description,
+      syntax: '? [command|page]',
+      category: 'command',
+      requiresWorldContext: def.needsWorldContext,
+    };
+  }
+  if (def.command === '?') {
+    return {
+      text: '?',
+      displayText: '?',
+      description: def.description,
+      syntax: def.syntax,
+      category: 'command',
+      requiresWorldContext: def.needsWorldContext,
+    };
+  }
+  return {
+    text: `/${def.command}`,
+    displayText: `/${def.command}`,
+    description: def.description,
+    syntax: getEffectiveSyntax(def, version),
+    category: 'command',
+    requiresWorldContext: def.needsWorldContext,
+  };
+}
+
 /**
  * Returns version-aware autocomplete suggestions for all vanilla Minecraft commands,
  * online players, and server-designated worlds/dimensions.
@@ -1824,7 +1956,7 @@ export function getCommandSuggestions(
     protocol: rawCtx.protocol || 0,
     manualVersion: rawCtx.manualVersion || '',
     worlds: normalizedWorlds,
-    activeWorld: rawCtx.activeWorld || normalizedWorlds[0] || 'minecraft:overworld',
+    activeWorld: rawCtx.activeWorld || normalizedWorlds[0] || DEFAULT_WORLD_NAMES[0],
   };
 
   const resolvedVersion = parseMinecraftVersion(ctx.version, ctx.protocol, ctx.manualVersion);
@@ -1836,14 +1968,7 @@ export function getCommandSuggestions(
 
   if (!input || input === '/') {
     return {
-      suggestions: visibleCommands.map((def) => ({
-        text: `/${def.command}`,
-        displayText: `/${def.command}`,
-        description: def.description,
-        syntax: getEffectiveSyntax(def, resolvedVersion),
-        category: 'command',
-        requiresWorldContext: def.needsWorldContext,
-      })),
+      suggestions: visibleCommands.map((def) => formatRootCommandSuggestion(def, resolvedVersion)),
       activeToken: '',
       tokenIndex: 0,
       resolvedVersion,
@@ -1865,14 +1990,7 @@ export function getCommandSuggestions(
     );
 
     return {
-      suggestions: matches.map((def) => ({
-        text: `/${def.command}`,
-        displayText: `/${def.command}`,
-        description: def.description,
-        syntax: getEffectiveSyntax(def, resolvedVersion),
-        category: 'command',
-        requiresWorldContext: def.needsWorldContext,
-      })),
+      suggestions: matches.map((def) => formatRootCommandSuggestion(def, resolvedVersion)),
       activeToken: currentToken,
       tokenIndex: 0,
       resolvedVersion,

@@ -477,7 +477,7 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                       handleAddWorld();
                     }
                   }}
-                  placeholder="Add world ID (e.g. world, resource_dim)"
+                  placeholder="Add world ID (e.g. minecraft:overworld, resource_dim)"
                   className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
                 />
                 <button

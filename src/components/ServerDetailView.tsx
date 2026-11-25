@@ -43,9 +43,11 @@ import { MinecraftFormattedText } from '../utils/minecraftColors';
 import {
   getCommandSuggestions,
   applyWorldContextToCommand,
+  translateConsoleCommand,
   commandNeedsWorldContext,
   getNormalizedWorlds,
   DEFAULT_WORLD_NAMES,
+  WORLD_PRESETS,
 } from '../utils/commandAutocomplete';
 import { checkDestructiveCommand } from '../utils/destructiveGuard';
 import { decryptSecret, isEncryptedSecret } from '../utils/cryptoVault';
@@ -217,6 +219,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       version: status?.version,
       protocol: status?.protocol,
       manualVersion: server.minecraftVersion,
+      worlds: designatedWorlds,
     });
 
   // Fetch live state for BOTH sandbox and live servers
@@ -286,7 +289,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
           id: 'local_cmd_' + Date.now(),
           timestamp: now,
           level: 'COMMAND',
-          text: cleanCmd.startsWith('/') ? cleanCmd : `/${cleanCmd}`,
+          text: cleanCmd.startsWith('/') || cleanCmd.startsWith('?') ? cleanCmd : `/${cleanCmd}`,
           source: 'admin',
         },
       ],
@@ -332,9 +335,10 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     activeWorld,
   });
 
-  const liveWorldPreview = prepareWorldAwareCommand(commandInput);
+  const consoleTranslation = translateConsoleCommand(commandInput);
+  const liveWorldPreview = prepareWorldAwareCommand(consoleTranslation.command);
   const needsWorldHint =
-    commandInput.trim().length > 1 && commandNeedsWorldContext(commandInput);
+    commandInput.trim().length > 1 && commandNeedsWorldContext(commandInput, designatedWorlds);
 
   // Command submission
   const handleSendCommand = (cmdToSend?: string) => {
@@ -342,7 +346,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     const trimmedCmd = raw.trim();
     if (!trimmedCmd) return;
 
-    const prepared = prepareWorldAwareCommand(trimmedCmd);
+    const translated = translateConsoleCommand(trimmedCmd);
+    const prepared = prepareWorldAwareCommand(translated.command);
     const finalCmd = prepared.command;
 
     // Check if it's destructive first
@@ -485,9 +490,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   });
 
   return (
-    <div className={`w-full flex flex-col ${activeTab === 'console' ? 'flex-1 min-h-0 h-full overflow-hidden' : 'pb-6'}`}>
-      {/* Server Header Banner - hidden on mobile when viewing console to maximize terminal viewport */}
-      <div className={`shrink-0 bg-slate-900/90 border-b border-slate-800/80 px-4 sm:px-6 py-3 sm:py-4 ${activeTab === 'console' ? 'hidden md:block' : ''}`}>
+    <div className="w-full flex flex-col pb-8">
+      {/* Server Header Banner */}
+      <div className="bg-slate-900/90 border-b border-slate-800/80 px-4 sm:px-6 py-3 sm:py-4">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div
@@ -532,31 +537,31 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             </div>
           </div>
 
-          {/* Quick Metrics Bar & Refresh */}
-          <div className="flex items-center gap-2.5 self-end sm:self-center max-w-full">
-            <div className="flex items-center gap-3 sm:gap-4 text-xs font-mono bg-slate-950/60 border border-slate-800 px-3 sm:px-3.5 py-2 rounded-xl overflow-x-auto tab-scrollbar">
-              <div className="shrink-0">
+          {/* Quick Metrics Bar & Refresh (no horizontal scroll) */}
+          <div className="flex items-center gap-2.5 w-full sm:w-auto">
+            <div className="flex-1 sm:flex-initial grid grid-cols-2 sm:flex sm:items-center gap-2.5 sm:gap-4 text-xs font-mono bg-slate-950/60 border border-slate-800 px-3 sm:px-3.5 py-2 rounded-xl">
+              <div>
                 <span className="text-slate-500 block text-[10px]">PLAYERS</span>
                 <span className="text-slate-200 font-bold tabular-nums">
                   {isOnline ? `${sandboxData.players.length || status?.playersOnline || 0} / ${status?.playersMax ?? 0}` : '0 / 0'}
                 </span>
               </div>
-              <div className="w-px h-6 bg-slate-800 shrink-0" />
-              <div className="shrink-0">
+              <div className="hidden sm:block w-px h-6 bg-slate-800 shrink-0" />
+              <div>
                 <span className="text-slate-500 block text-[10px]">TPS</span>
                 <span className="text-emerald-400 font-bold tabular-nums">
                   {effectiveTps !== null && effectiveTps !== undefined ? effectiveTps.toFixed(2) : '--'}
                 </span>
               </div>
-              <div className="w-px h-6 bg-slate-800 shrink-0" />
-              <div className="shrink-0">
+              <div className="hidden sm:block w-px h-6 bg-slate-800 shrink-0" />
+              <div>
                 <span className="text-slate-500 block text-[10px]">VERSION</span>
-                <span className="text-slate-200 font-bold truncate max-w-[110px] block">
+                <span className="text-slate-200 font-bold truncate max-w-[120px] block">
                   {status?.version || '--'}
                 </span>
               </div>
-              <div className="w-px h-6 bg-slate-800 shrink-0" />
-              <div className="shrink-0">
+              <div className="hidden sm:block w-px h-6 bg-slate-800 shrink-0" />
+              <div>
                 <span className="text-slate-500 block text-[10px]">LATENCY</span>
                 <span className="text-cyan-400 font-bold tabular-nums">
                   {status?.pingMs !== undefined ? `${status.pingMs}ms` : '--'}
@@ -582,9 +587,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         </div>
       </div>
 
-      {/* Mobile-Friendly Navigation Tabs */}
-      <div className="shrink-0 bg-slate-950/95 backdrop-blur-md border-b border-slate-800/80 px-2 sm:px-6">
-        <div className="max-w-7xl mx-auto flex items-center gap-1.5 sm:gap-2 overflow-x-auto tab-scrollbar py-2 pb-2.5">
+      {/* Stacked Navigation List (unified single top-to-bottom view, zero horizontal scroll) */}
+      <div className="bg-slate-950/95 border-b border-slate-800/80 px-3 sm:px-6 py-2.5">
+        <div className="max-w-7xl mx-auto flex flex-col md:grid md:grid-cols-5 gap-1.5 md:gap-2">
           {[
             { id: 'overview', label: 'Status & Metrics', icon: Activity },
             { id: 'console', label: 'RCON Console', icon: Terminal, count: sandboxData.logs.length },
@@ -598,18 +603,20 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               <button
                 key={tab.id}
                 onClick={() => handleTabSelect(tab.id)}
-                className={`flex items-center gap-2 py-2 px-3.5 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition-all ${
+                className={`w-full flex items-center justify-between gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
                   isActive
-                    ? 'bg-emerald-600 text-white shadow-sm'
-                    : 'text-slate-400 hover:text-white hover:bg-slate-800/60'
+                    ? 'bg-emerald-600 border-emerald-500 text-white shadow-sm'
+                    : 'bg-slate-900/70 border-slate-800/80 text-slate-300 hover:text-white hover:bg-slate-800/70'
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                <span>{tab.label}</span>
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{tab.label}</span>
+                </span>
                 {tab.count !== undefined && (
                   <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full tabular-nums ${
-                      isActive ? 'bg-emerald-700 text-white' : 'bg-slate-800 text-slate-300'
+                    className={`text-[11px] font-mono tabular-nums shrink-0 ${
+                      isActive ? 'text-emerald-100' : 'text-slate-400'
                     }`}
                   >
                     {tab.count}
@@ -622,7 +629,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       </div>
 
       {/* Main Content Area */}
-      <div className={`max-w-7xl mx-auto w-full px-2 sm:px-6 ${activeTab === 'console' ? 'flex-1 min-h-0 flex flex-col py-2' : 'pt-5'}`}>
+      <div className="max-w-7xl mx-auto w-full px-3 sm:px-6 pt-4 sm:pt-5">
         {/* ========================================== */}
         {/* TAB 1: OVERVIEW & STATUS TELEMETRY         */}
         {/* ========================================== */}
@@ -1039,11 +1046,11 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         {/* TAB 2: LIVE RCON CONSOLE & AUTOCOMPLETE    */}
         {/* ========================================== */}
         {activeTab === 'console' && (
-          <div className="space-y-2 animate-fade-in flex flex-col flex-1 min-h-0">
-            {/* Console Toolbar: Filters, Auto-scroll, Clear */}
-            <div className="flex items-center justify-between gap-1.5 bg-slate-900/90 border border-slate-800 p-2 sm:p-2.5 rounded-xl shrink-0">
+          <div className="space-y-2.5 animate-fade-in">
+            {/* Console Toolbar: Filters & Sync */}
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 p-2 sm:p-2.5 rounded-xl">
               {/* Level Filter Buttons */}
-              <div className="flex items-center gap-1 overflow-x-auto tab-scrollbar">
+              <div className="flex flex-wrap items-center gap-1">
                 {(['ALL', 'INFO', 'WARN', 'ERROR', 'CHAT'] as const).map((lvl) => (
                   <button
                     key={lvl}
@@ -1162,10 +1169,10 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               )}
             </div>
 
-            {/* Terminal Output Window */}
-            <div className="flex-1 min-h-0 bg-slate-950 border border-slate-800/90 rounded-2xl p-3 sm:p-4 font-mono text-xs overflow-y-auto space-y-1.5 shadow-inner">
+            {/* Terminal Output Window (flows cleanly within single top-to-bottom view) */}
+            <div className="min-h-[220px] bg-slate-950 border border-slate-800/90 rounded-2xl p-3 sm:p-4 font-mono text-xs space-y-1.5 shadow-inner">
               {filteredLogs.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-slate-500 italic">
+                <div className="py-12 flex items-center justify-center text-slate-500 italic">
                   No log entries matching filter "{logFilter}"
                 </div>
               ) : (
@@ -1204,15 +1211,15 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               <div ref={consoleBottomRef} />
             </div>
 
-            {/* Dynamic Slash Autocomplete Suggestions Floating Bar */}
-            {suggestions.length > 0 && commandInput.startsWith('/') && (
-              <div className="bg-slate-900 border border-emerald-500/30 rounded-xl p-2 shadow-xl shrink-0 max-h-32 overflow-y-auto animate-fade-in">
+            {/* Dynamic Slash / Console Help Autocomplete Suggestions Bar */}
+            {suggestions.length > 0 && (commandInput.startsWith('/') || commandInput.startsWith('?')) && (
+              <div className="bg-slate-900 border border-emerald-500/30 rounded-xl p-2 shadow-xl animate-fade-in">
                 <div className="flex items-center justify-between text-[11px] text-slate-400 px-1 mb-1 font-mono">
                   <span>Autocomplete (MC {resolvedVersion.label} · Tap to insert)</span>
                   <span>{suggestions.length} matches</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  {suggestions.slice(0, 24).map((sug, idx) => (
+                  {suggestions.slice(0, 16).map((sug, idx) => (
                     <button
                       key={`${sug.text}_${idx}`}
                       type="button"
@@ -1241,6 +1248,18 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     </button>
                   ))}
                 </div>
+              </div>
+            )}
+
+            {/* Console Translation Preview (`/help` -> `?`) */}
+            {consoleTranslation.wasTranslated && (
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-950/30 border border-emerald-800/50 text-[11px] font-mono shrink-0 animate-fade-in">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Terminal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span className="text-slate-400 shrink-0">Sends as:</span>
+                  <span className="text-emerald-300 font-semibold truncate">{consoleTranslation.command}</span>
+                </div>
+                <span className="text-[10px] text-slate-400 shrink-0">Console uses ? instead of /help</span>
               </div>
             )}
 
@@ -1276,6 +1295,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                           version: status?.version,
                           protocol: status?.protocol,
                           manualVersion: server.minecraftVersion,
+                          worlds: designatedWorlds,
                         });
                         setCommandInput(wrapped.command + ' ');
                         inputRef.current?.focus();
@@ -1299,7 +1319,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   value={commandInput}
                   onChange={(e) => setCommandInput(e.target.value)}
                   onKeyDown={handleKeyDown}
-                  placeholder={`Type /command (${resolvedVersion.label})...`}
+                  placeholder={`Type /command or ? (${resolvedVersion.label})...`}
                   className="flex-1 bg-transparent text-sm font-mono text-white placeholder-slate-500 focus:outline-none"
                 />
 
@@ -1868,6 +1888,21 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   <span>Add World</span>
                 </button>
               </form>
+
+              {WORLD_PRESETS.some((p) => !designatedWorlds.includes(p)) && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {WORLD_PRESETS.filter((p) => !designatedWorlds.includes(p)).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => handleAddDesignatedWorld(preset)}
+                      className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-cyan-300 transition-colors"
+                    >
+                      + {preset}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

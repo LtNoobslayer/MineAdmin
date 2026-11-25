@@ -134,7 +134,7 @@ public class MinecraftRconPlugin extends Plugin {
         final String cleanCmd = rawCommand.startsWith("/") ? rawCommand.substring(1).trim() : rawCommand;
 
         EXECUTOR.execute(() -> {
-            appendLog(logKey, "COMMAND", "/" + cleanCmd, "admin");
+            appendLog(logKey, "COMMAND", cleanCmd.startsWith("?") ? cleanCmd : "/" + cleanCmd, "admin");
 
             try (RconSession session = new RconSession(host, port, password)) {
                 String response = session.sendCommand(cleanCmd);
