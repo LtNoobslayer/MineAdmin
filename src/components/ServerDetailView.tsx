@@ -47,7 +47,6 @@ import {
   commandNeedsWorldContext,
   getNormalizedWorlds,
   DEFAULT_WORLD_NAMES,
-  WORLD_PRESETS,
 } from '../utils/commandAutocomplete';
 import { checkDestructiveCommand } from '../utils/destructiveGuard';
 import { decryptSecret, isEncryptedSecret } from '../utils/cryptoVault';
@@ -65,6 +64,7 @@ interface ServerDetailViewProps {
   onUpdateServer?: (updatedServer: MinecraftServer) => void;
   onUpdateServerMetadata?: (updatedServer: MinecraftServer) => void;
   onRouteResolved?: (serverId: string, resolvedHost: string, activeRoute?: 'private' | 'public') => void;
+  destructiveGuardEnabled?: boolean;
   isRefreshing?: boolean;
 }
 
@@ -80,6 +80,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   onUpdateServer,
   onUpdateServerMetadata,
   onRouteResolved,
+  destructiveGuardEnabled = true,
   isRefreshing,
 }) => {
   const [activeTab, setActiveTab] = useState(defaultTab);
@@ -350,9 +351,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     const prepared = prepareWorldAwareCommand(translated.command);
     const finalCmd = prepared.command;
 
-    // Check if it's destructive first
+    // Check if it's destructive first when safety guard is enabled
     const check = checkDestructiveCommand(finalCmd);
-    if (check.isDestructive) {
+    if (destructiveGuardEnabled && check.isDestructive) {
       onTriggerDestructiveCommand(finalCmd);
     } else {
       executeAndLog(finalCmd);
@@ -595,7 +596,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             { id: 'console', label: 'RCON Console', icon: Terminal, count: sandboxData.logs.length },
             { id: 'players', label: 'Connected Players', icon: Users, count: sandboxData.players.length },
             { id: 'macros', label: 'Admin Macros', icon: Zap },
-            { id: 'whitelist', label: 'Whitelist & Config', icon: Shield },
+            { id: 'whitelist', label: 'Whitelist', icon: Shield },
           ].map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -1023,7 +1024,11 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   </button>
 
                   <button
-                    onClick={() => onTriggerDestructiveCommand('/reload confirm')}
+                    onClick={() =>
+                      destructiveGuardEnabled
+                        ? onTriggerDestructiveCommand('/reload confirm')
+                        : executeAndLog('/reload confirm')
+                    }
                     className="py-2.5 px-3 bg-amber-950/40 hover:bg-amber-900/60 border border-amber-800/50 text-amber-300 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
                   >
                     <RotateCcw className="w-4 h-4" />
@@ -1031,7 +1036,11 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   </button>
 
                   <button
-                    onClick={() => onTriggerDestructiveCommand('/stop')}
+                    onClick={() =>
+                      destructiveGuardEnabled
+                        ? onTriggerDestructiveCommand('/stop')
+                        : executeAndLog('/stop')
+                    }
                     className="py-2.5 px-3 bg-red-950/50 hover:bg-red-900/70 border border-red-800/60 text-red-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
                   >
                     <span>Stop Server</span>
@@ -1668,7 +1677,11 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onTriggerDestructiveCommand(macro.cmd)}
+                    onClick={() =>
+                      destructiveGuardEnabled
+                        ? onTriggerDestructiveCommand(macro.cmd)
+                        : executeAndLog(macro.cmd)
+                    }
                     className="w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] bg-red-950/60 hover:bg-red-900/80 text-red-200 border border-red-800/50"
                   >
                     Execute Macro
@@ -1720,7 +1733,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 onClick={() => {
                   const targetState = !sandboxData.whitelistEnabled;
                   const cmd = targetState ? '/whitelist on' : '/whitelist off';
-                  if (!targetState) {
+                  if (!targetState && destructiveGuardEnabled) {
                     onTriggerDestructiveCommand(cmd);
                   } else {
                     executeAndLog(cmd);
@@ -1805,104 +1818,6 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   </div>
                 )}
               </div>
-            </div>
-
-            {/* Console Worlds & Dimensions Config Card */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Compass className="w-4 h-4 text-cyan-400" />
-                    <span>Designated Worlds & Dimensions</span>
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Designate server world, level, or dimension IDs to auto-populate console commands and autocomplete arguments.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleToggleAutoWorld}
-                  className={`py-1.5 px-3 rounded-xl text-xs font-semibold border transition-colors shrink-0 ${
-                    autoApplyWorld
-                      ? 'bg-cyan-950/50 border-cyan-700/60 text-cyan-300'
-                      : 'bg-slate-800 border-slate-700 text-slate-400'
-                  }`}
-                >
-                  Auto-Target: {autoApplyWorld ? 'ON' : 'OFF'}
-                </button>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {designatedWorlds.map((world) => {
-                  const isActive = activeWorld === world;
-                  return (
-                    <div
-                      key={world}
-                      className={`inline-flex items-center gap-2 pl-3 pr-2 py-1.5 rounded-xl border text-xs font-mono transition-colors ${
-                        isActive
-                          ? 'bg-cyan-950/50 border-cyan-500/60 text-cyan-300 font-semibold'
-                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleSelectActiveWorld(world)}
-                        title="Set as active console target world"
-                      >
-                        {isActive ? `✓ ${world}` : world}
-                      </button>
-                      {designatedWorlds.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveDesignatedWorld(world)}
-                          className="text-slate-500 hover:text-red-400 transition-colors"
-                          aria-label={`Remove ${world}`}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleAddDesignatedWorld();
-                }}
-                className="flex gap-2"
-              >
-                <input
-                  type="text"
-                  value={quickWorldInput}
-                  onChange={(e) => setQuickWorldInput(e.target.value)}
-                  placeholder="Enter world/dimension ID (e.g. world, resource_world)..."
-                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white font-mono placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-                />
-                <button
-                  type="submit"
-                  className="py-2 px-4 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add World</span>
-                </button>
-              </form>
-
-              {WORLD_PRESETS.some((p) => !designatedWorlds.includes(p)) && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {WORLD_PRESETS.filter((p) => !designatedWorlds.includes(p)).map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => handleAddDesignatedWorld(preset)}
-                      className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-950 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-cyan-300 transition-colors"
-                    >
-                      + {preset}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         )}

@@ -90,6 +90,10 @@ export interface DestructiveCommandCheck {
   impactLevel: 'CRITICAL' | 'HIGH';
   targetEntity?: string;
   requireDoubleConfirm?: boolean;
+  targetLabel?: string;
+  secondConfirmTitle?: string;
+  secondConfirmWarning?: string;
+  secondConfirmButtonLabel?: string;
 }
 
 export interface AutocompleteSuggestion {

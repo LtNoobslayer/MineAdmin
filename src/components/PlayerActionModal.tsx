@@ -42,7 +42,14 @@ export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
   const dimInfo = getDimensionLabel(player.dimension);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-fade-in"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div className="relative w-full max-w-lg bg-slate-900 border-t sm:border border-slate-800 rounded-t-3xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto text-slate-100">
         {/* Mobile Drag Indicator */}
         <div className="w-12 h-1 bg-slate-700 rounded-full mx-auto mb-4 sm:hidden" />

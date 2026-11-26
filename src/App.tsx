@@ -6,18 +6,12 @@ import {
   Terminal,
   ShieldCheck,
   Check,
-  Download,
-  Upload,
   AlertCircle,
   Eye,
   EyeOff,
-  Lock,
   Users,
-  Cpu,
   KeyRound,
-  Info,
-  ChevronDown,
-  ChevronUp,
+  Settings,
 } from 'lucide-react';
 import { MinecraftServer, ConnectedPlayer, DestructiveCommandCheck, NetworkRoute } from './types/minecraft';
 import {
@@ -25,6 +19,8 @@ import {
   saveServers,
   loadHideSandbox,
   saveHideSandbox,
+  loadDestructiveGuardEnabled,
+  saveDestructiveGuardEnabled,
 } from './utils/storage';
 import { checkDestructiveCommand } from './utils/destructiveGuard';
 import {
@@ -38,6 +34,7 @@ import { safePostApi, isNativeAndroid, clearSessionHost, exportConfigNative } fr
 import { Navbar } from './components/Navbar';
 import { ServerCard } from './components/ServerCard';
 import { ServerDetailView } from './components/ServerDetailView';
+import { SettingsView } from './components/SettingsView';
 import { DestructiveConfirmModal } from './components/DestructiveConfirmModal';
 import { PlayerActionModal } from './components/PlayerActionModal';
 import { ServerModal } from './components/ServerModal';
@@ -46,9 +43,13 @@ import { VaultSecurityModal } from './components/VaultSecurityModal';
 
 export default function App() {
   const [servers, setServers] = useState<MinecraftServer[]>([]);
+  const [activePage, setActivePage] = useState<'servers' | 'settings'>('servers');
   const [selectedServer, setSelectedServer] = useState<MinecraftServer | null>(null);
   const [selectedServerTab, setSelectedServerTab] = useState<string>('overview');
   const [hideSandbox, setHideSandbox] = useState<boolean>(() => loadHideSandbox());
+  const [destructiveGuardEnabled, setDestructiveGuardEnabled] = useState<boolean>(() =>
+    loadDestructiveGuardEnabled()
+  );
 
   // Master PIN Vault Lock State
   const [hasPinConfigured, setHasPinConfigured] = useState<boolean>(() => hasMasterPin());
@@ -67,19 +68,21 @@ export default function App() {
   const [destructivePrompt, setDestructivePrompt] = useState<{
     check: DestructiveCommandCheck;
     command: string;
+    onConfirmAction?: () => void;
   } | null>(null);
 
   // Refreshing indicator per server
   const [refreshingServers, setRefreshingServers] = useState<Record<string, boolean>>({});
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
-  const [showAppInfo, setShowAppInfo] = useState(false);
   const feedbackTimerRef = useRef<number | null>(null);
 
   const backStateRef = useRef({
     isVaultLocked: false,
     hasModal: false,
+    isSettingsOpen: false,
     hasSelectedServer: false,
     closeTopModal: () => {},
+    closeSettings: () => {},
     exitServerView: () => {},
   });
 
@@ -93,6 +96,7 @@ export default function App() {
         editingServer ||
         isVaultModalOpen
     ),
+    isSettingsOpen: activePage === 'settings',
     hasSelectedServer: Boolean(selectedServer),
     closeTopModal: () => {
       if (destructivePrompt) {
@@ -108,6 +112,9 @@ export default function App() {
         setIsVaultModalOpen(false);
       }
     },
+    closeSettings: () => {
+      setActivePage('servers');
+    },
     exitServerView: () => {
       setSelectedServer(null);
       setSelectedServerTab('overview');
@@ -121,6 +128,10 @@ export default function App() {
       if (state.isVaultLocked) return false;
       if (state.hasModal) {
         state.closeTopModal();
+        return true;
+      }
+      if (state.isSettingsOpen) {
+        state.closeSettings();
         return true;
       }
       if (state.hasSelectedServer) {
@@ -274,6 +285,31 @@ export default function App() {
       }
 
       if (data && data.success) {
+        const cleanCmd = command.trim().replace(/^\/+/, '');
+        const gmMatch = cleanCmd.match(/^gamemode\s+(survival|creative|adventure|spectator)\s+(\S+)/i);
+        const opMatch = cleanCmd.match(/^(op|deop)\s+(\S+)/i);
+        const effMatch = cleanCmd.match(/^effect\s+give\s+(\S+)\s+(\S+)/i);
+
+        setSelectedPlayer((prev) => {
+          if (!prev) return prev;
+          const uname = prev.username.toLowerCase();
+          if (gmMatch && gmMatch[2].toLowerCase() === uname) {
+            return { ...prev, gamemode: gmMatch[1].toLowerCase() as ConnectedPlayer['gamemode'] };
+          }
+          if (opMatch && opMatch[2].toLowerCase() === uname) {
+            return { ...prev, isOp: opMatch[1].toLowerCase() === 'op' };
+          }
+          if (effMatch && effMatch[1].toLowerCase() === uname) {
+            const eff = effMatch[2].toLowerCase();
+            return {
+              ...prev,
+              health: eff.includes('instant_health') && prev.health !== undefined ? 20 : prev.health,
+              food: eff.includes('saturation') && prev.food !== undefined ? 20 : prev.food,
+            };
+          }
+          return prev;
+        });
+
         showFeedback(`Command executed: ${command}`);
         return data.response;
       } else {
@@ -286,6 +322,10 @@ export default function App() {
 
   // Safety Interceptor: checks if command is destructive before dispatching
   const handleTriggerDestructiveCommand = (command: string) => {
+    if (!destructiveGuardEnabled) {
+      handleExecuteCommand(command);
+      return;
+    }
     const check = checkDestructiveCommand(command);
     if (check.isDestructive) {
       setDestructivePrompt({ check, command });
@@ -296,9 +336,51 @@ export default function App() {
 
   const handleConfirmDestructive = () => {
     if (!destructivePrompt) return;
-    const cmd = destructivePrompt.command;
+    const { command, onConfirmAction } = destructivePrompt;
     setDestructivePrompt(null);
-    handleExecuteCommand(cmd);
+    if (onConfirmAction) {
+      onConfirmAction();
+    } else {
+      handleExecuteCommand(command);
+    }
+  };
+
+  const handleToggleSandbox = () => {
+    const next = !hideSandbox;
+    setHideSandbox(next);
+    saveHideSandbox(next);
+    showFeedback(next ? 'Sandbox hidden from view' : 'Sandbox visible');
+  };
+
+  const handleToggleDestructiveGuard = () => {
+    if (!destructiveGuardEnabled) {
+      setDestructiveGuardEnabled(true);
+      saveDestructiveGuardEnabled(true);
+      showFeedback('Destructive command protection enabled');
+      return;
+    }
+
+    setDestructivePrompt({
+      command: 'Global Setting: Disable Destructive Command Protection',
+      check: {
+        isDestructive: true,
+        title: 'Disable Safety Guard',
+        warning:
+          'Disabling destructive command protection removes confirmation prompts before executing /stop, /restart, /op, /ban, /kick, /clear, and /whitelist off.',
+        impactLevel: 'CRITICAL',
+        requireDoubleConfirm: true,
+        targetLabel: 'Target Setting Change:',
+        secondConfirmTitle: 'Second Confirmation — Disable Safety Guard',
+        secondConfirmWarning:
+          'Are you completely sure you want to disable destructive command confirmations across all servers? High-risk commands will execute immediately on tap.',
+        secondConfirmButtonLabel: 'Yes, Disable Guard (2/2)',
+      },
+      onConfirmAction: () => {
+        setDestructiveGuardEnabled(false);
+        saveDestructiveGuardEnabled(false);
+        showFeedback('Destructive command protection disabled');
+      },
+    });
   };
 
   // Save / Update Server (silent metadata updates avoid triggering re-ping/toast noise)
@@ -448,10 +530,14 @@ export default function App() {
       {/* Top Bar Navigation */}
       <Navbar
         selectedServer={selectedServer}
+        isSettingsOpen={activePage === 'settings'}
         onSelectServer={(s) => {
           setSelectedServer(s);
+          setActivePage('servers');
           if (!s) setSelectedServerTab('overview');
         }}
+        onOpenSettings={() => setActivePage('settings')}
+        onCloseSettings={() => setActivePage('servers')}
         onOpenAddServer={() => setIsAddServerOpen(true)}
         onOpenVaultModal={() => setIsVaultModalOpen(true)}
         hasPinConfigured={hasPinConfigured}
@@ -486,7 +572,19 @@ export default function App() {
 
       {/* Main View Router */}
       <main className="flex-1 min-h-0 w-full flex flex-col overflow-y-auto">
-        {selectedServer ? (
+        {activePage === 'settings' ? (
+          /* Global Settings View */
+          <SettingsView
+            hasSandboxServer={servers.some((s) => s.isSandbox)}
+            hideSandbox={hideSandbox}
+            onToggleSandbox={handleToggleSandbox}
+            destructiveGuardEnabled={destructiveGuardEnabled}
+            onToggleDestructiveGuard={handleToggleDestructiveGuard}
+            onExportConfig={handleExportConfig}
+            onImportConfig={handleImportConfig}
+            onOpenVaultModal={() => setIsVaultModalOpen(true)}
+          />
+        ) : selectedServer ? (
           /* Drill-Down Server Management Screen */
           <ServerDetailView
             server={selectedServer}
@@ -500,6 +598,7 @@ export default function App() {
             onUpdateServer={handleSaveServer}
             onUpdateServerMetadata={handleUpdateServerMetadata}
             onRouteResolved={updateServerRoute}
+            destructiveGuardEnabled={destructiveGuardEnabled}
             isRefreshing={refreshingServers[selectedServer.id]}
           />
         ) : (
@@ -517,59 +616,16 @@ export default function App() {
                 </p>
               </div>
 
-              {/* Utility Tools: Sandbox Toggle, Import/Export & Refresh All */}
+              {/* Utility Tools: Refresh All */}
               <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-                {servers.some((s) => s.isSandbox) && (
-                  <button
-                    onClick={() => {
-                      const next = !hideSandbox;
-                      setHideSandbox(next);
-                      saveHideSandbox(next);
-                      showFeedback(next ? 'Sandbox hidden from view' : 'Sandbox visible');
-                    }}
-                    className={`py-2 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-colors ${
-                      hideSandbox
-                        ? 'bg-slate-900 hover:bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
-                        : 'bg-emerald-950/40 hover:bg-emerald-900/60 border-emerald-800/60 text-emerald-300'
-                    }`}
-                    title={hideSandbox ? 'Show Sandbox Demo Server' : 'Hide Sandbox Demo Server'}
-                    aria-label="Toggle Sandbox visibility"
-                  >
-                    {hideSandbox ? <EyeOff className="w-3.5 h-3.5 text-slate-400" /> : <Eye className="w-3.5 h-3.5 text-emerald-400" />}
-                    <span>{hideSandbox ? 'Sandbox: Hidden' : 'Sandbox: Visible'}</span>
-                  </button>
-                )}
-
                 <button
                   onClick={() => servers.forEach(handlePingServer)}
-                  className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition-colors"
+                  className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition-colors whitespace-nowrap"
                   title="Ping all servers"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Refresh All</span>
                 </button>
-
-                <button
-                  onClick={handleExportConfig}
-                  className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition-colors"
-                  title="Export server configuration JSON"
-                  aria-label="Export servers"
-                >
-                  <Download className="w-4 h-4" />
-                </button>
-
-                <label
-                  className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-white transition-colors cursor-pointer"
-                  title="Import server configuration JSON"
-                >
-                  <Upload className="w-4 h-4" />
-                  <input
-                    type="file"
-                    accept=".json"
-                    onChange={handleImportConfig}
-                    className="hidden"
-                  />
-                </label>
               </div>
             </div>
 
@@ -587,16 +643,12 @@ export default function App() {
                       <div>
                         <h3 className="text-lg font-bold text-white">Sandbox Server Hidden</h3>
                         <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                          The Sandbox Demo tile is hidden and you haven't added any live servers yet.
+                          The Sandbox Demo tile is hidden in Settings and you haven't added any live servers yet.
                         </p>
                       </div>
                       <div className="flex items-center justify-center gap-3 pt-2">
                         <button
-                          onClick={() => {
-                            setHideSandbox(false);
-                            saveHideSandbox(false);
-                            showFeedback('Sandbox visible');
-                          }}
+                          onClick={handleToggleSandbox}
                           className="py-2.5 px-4 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98]"
                         >
                           <Eye className="w-4 h-4 text-emerald-400" />
@@ -644,6 +696,7 @@ export default function App() {
                       server={server}
                       onSelect={(s, tab) => {
                         setSelectedServer(s);
+                        setActivePage('servers');
                         setSelectedServerTab(tab || 'overview');
                       }}
                       onRefresh={handlePingServer}
@@ -655,96 +708,11 @@ export default function App() {
                 </div>
               );
             })()}
-
-            {/* Admin Guidance / Safety Guard Banner & App Info Drawer */}
-            <div className="mt-8 space-y-3">
-              <div className="p-4 bg-slate-900/40 border border-slate-800/80 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-slate-400">
-                <div className="flex items-center gap-2.5">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <span>
-                    <strong className="text-slate-200">Destructive Command Safety Active:</strong> High-risk commands like <code className="text-emerald-400">/stop</code>, <code className="text-emerald-400">/op</code>, and <code className="text-emerald-400">/ban</code> require explicit two-step confirmation prompts before executing.
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowAppInfo((prev) => !prev)}
-                  className="shrink-0 py-1.5 px-3 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-slate-300 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors self-end sm:self-center"
-                >
-                  <Info className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>App Info</span>
-                  {showAppInfo ? (
-                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                  )}
-                </button>
-              </div>
-
-              {showAppInfo && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 animate-fade-in">
-                  <div
-                    onClick={() => setIsVaultModalOpen(true)}
-                    className="p-3 bg-slate-900/70 hover:bg-slate-900 border border-slate-800 hover:border-emerald-500/40 rounded-2xl flex items-center justify-between cursor-pointer transition-all group"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 group-hover:scale-105 transition-transform">
-                        <ShieldCheck className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                          <span>Hardware Crypto Vault</span>
-                          <span className="text-[10px] text-emerald-400 font-mono bg-emerald-950/60 px-1.5 py-0.2 rounded border border-emerald-800/60">
-                            AES-256
-                          </span>
-                        </h4>
-                        <p className="text-[11px] text-slate-400">RCON secrets encrypted at rest on device</p>
-                      </div>
-                    </div>
-                    <Lock className="w-3.5 h-3.5 text-slate-500 group-hover:text-emerald-400 transition-colors" />
-                  </div>
-
-                  <div className="p-3 bg-slate-900/70 border border-slate-800 rounded-2xl flex items-center gap-2.5">
-                    <div className="p-2 rounded-xl bg-cyan-500/10 border border-cyan-500/20 text-cyan-400">
-                      <Terminal className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                        <span>Native Android TCP RCON</span>
-                        <span className="text-[10px] text-cyan-400 font-mono bg-cyan-950/60 px-1.5 py-0.2 rounded border border-cyan-800/60">
-                          Direct
-                        </span>
-                      </h4>
-                      <p className="text-[11px] text-slate-400">Raw SLP & Source RCON directly from device</p>
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-slate-900/70 border border-slate-800 rounded-2xl flex items-center gap-2.5">
-                    <div className="p-2 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400">
-                      <Cpu className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold text-white">100% Zero-Cloud Storage</h4>
-                      <p className="text-[11px] text-slate-400">All configs, logs & keys stay on your phone</p>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
           </div>
         )}
       </main>
 
       {/* Modals & Dialogs */}
-      {destructivePrompt && (
-        <DestructiveConfirmModal
-          check={destructivePrompt.check}
-          command={destructivePrompt.command}
-          onConfirm={handleConfirmDestructive}
-          onCancel={() => setDestructivePrompt(null)}
-        />
-      )}
-
       {selectedPlayer && (
         <PlayerActionModal
           player={selectedPlayer}
@@ -752,8 +720,16 @@ export default function App() {
           onClose={() => setSelectedPlayer(null)}
           onExecuteCommand={(cmd) => {
             handleTriggerDestructiveCommand(cmd);
-            setSelectedPlayer(null);
           }}
+        />
+      )}
+
+      {destructivePrompt && (
+        <DestructiveConfirmModal
+          check={destructivePrompt.check}
+          command={destructivePrompt.command}
+          onConfirm={handleConfirmDestructive}
+          onCancel={() => setDestructivePrompt(null)}
         />
       )}
 
@@ -793,34 +769,37 @@ export default function App() {
         <button
           onClick={() => {
             setSelectedServer(null);
+            setActivePage('servers');
             setSelectedServerTab('overview');
           }}
-          className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-[10px] font-medium transition-colors ${
-            selectedServer === null ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'
+          className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 px-2.5 rounded-xl text-[10px] font-medium transition-colors whitespace-nowrap ${
+            selectedServer === null && activePage === 'servers'
+              ? 'text-emerald-400 font-bold'
+              : 'text-slate-400 hover:text-slate-200'
           }`}
         >
-          <Server className="w-4 h-4" />
+          <Server className="w-4 h-4 shrink-0" />
           <span>Servers</span>
         </button>
 
-        {selectedServer && (
+        {selectedServer && activePage === 'servers' && (
           <>
             <button
               onClick={() => setSelectedServerTab('console')}
-              className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-[10px] font-medium transition-colors ${
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 px-2.5 rounded-xl text-[10px] font-medium transition-colors whitespace-nowrap ${
                 selectedServerTab === 'console' ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Terminal className="w-4 h-4" />
+              <Terminal className="w-4 h-4 shrink-0" />
               <span>Console</span>
             </button>
             <button
               onClick={() => setSelectedServerTab('players')}
-              className={`flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-[10px] font-medium transition-colors ${
+              className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 px-2.5 rounded-xl text-[10px] font-medium transition-colors whitespace-nowrap ${
                 selectedServerTab === 'players' ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              <Users className="w-4 h-4" />
+              <Users className="w-4 h-4 shrink-0" />
               <span>Players</span>
             </button>
           </>
@@ -828,10 +807,22 @@ export default function App() {
 
         <button
           onClick={() => setIsVaultModalOpen(true)}
-          className="flex flex-col items-center gap-1 py-1 px-3 rounded-xl text-[10px] font-medium text-slate-400 hover:text-emerald-400 transition-colors"
+          className="min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 px-2.5 rounded-xl text-[10px] font-medium text-slate-400 hover:text-emerald-400 transition-colors whitespace-nowrap"
         >
-          <ShieldCheck className="w-4 h-4 text-emerald-400" />
+          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
           <span>Vault</span>
+        </button>
+
+        <button
+          onClick={() => setActivePage('settings')}
+          className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 px-2.5 rounded-xl text-[10px] font-medium transition-colors whitespace-nowrap ${
+            activePage === 'settings'
+              ? 'text-emerald-400 font-bold'
+              : 'text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          <Settings className="w-4 h-4 shrink-0" />
+          <span>Settings</span>
         </button>
       </nav>
     </div>

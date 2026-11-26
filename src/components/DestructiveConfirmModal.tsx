@@ -32,13 +32,13 @@ export const DestructiveConfirmModal: React.FC<DestructiveConfirmModalProps> = (
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+    <div className="fixed inset-0 z-[55] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
       <div className="relative w-full max-w-md bg-slate-900 border border-red-500/30 rounded-2xl p-6 shadow-2xl shadow-red-950/40 text-slate-100">
         {/* Header Icon & Close */}
         <div className="flex items-start justify-between mb-4">
           <div className="flex items-center gap-3">
             <div className={`p-2.5 rounded-xl ${check.impactLevel === 'CRITICAL' ? 'bg-red-500/20 text-red-400 border border-red-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30'}`}>
-              {step === 2 ? (
+              {step === 2 && !check.secondConfirmTitle ? (
                 <Crown className="w-6 h-6" />
               ) : check.impactLevel === 'CRITICAL' ? (
                 <ShieldAlert className="w-6 h-6" />
@@ -66,9 +66,11 @@ export const DestructiveConfirmModal: React.FC<DestructiveConfirmModalProps> = (
           </button>
         </div>
 
-        {/* Command Box */}
+        {/* Command / Target Action Box */}
         <div className="mb-4">
-          <label className="text-xs text-slate-400 block mb-1">Target Command to Execute:</label>
+          <label className="text-xs text-slate-400 block mb-1">
+            {check.targetLabel || 'Target Command to Execute:'}
+          </label>
           <div className="bg-slate-950 border border-slate-800 rounded-lg p-3 font-mono text-sm text-emerald-400 overflow-x-auto select-all">
             {command}
           </div>
@@ -83,12 +85,16 @@ export const DestructiveConfirmModal: React.FC<DestructiveConfirmModalProps> = (
         ) : (
           <div className="mb-6 p-3.5 bg-amber-950/40 border border-amber-600/50 rounded-lg text-xs leading-relaxed text-amber-100 space-y-1.5">
             <span className="font-bold text-amber-300 block">
-              Second Confirmation — Operator Privileges
+              {check.secondConfirmTitle || 'Second Confirmation — Operator Privileges'}
             </span>
             <p>
-              Are you completely sure you want to grant{' '}
-              <strong className="text-white">{check.targetEntity || 'this player'}</strong> full
-              administrative control over your server, world, and other players?
+              {check.secondConfirmWarning || (
+                <>
+                  Are you completely sure you want to grant{' '}
+                  <strong className="text-white">{check.targetEntity || 'this player'}</strong> full
+                  administrative control over your server, world, and other players?
+                </>
+              )}
             </p>
           </div>
         )}
@@ -114,7 +120,7 @@ export const DestructiveConfirmModal: React.FC<DestructiveConfirmModalProps> = (
               {needsSecondConfirm && step === 1
                 ? 'Continue (1/2)'
                 : step === 2
-                ? 'Yes, Grant OP (2/2)'
+                ? check.secondConfirmButtonLabel || 'Yes, Grant OP (2/2)'
                 : 'Confirm & Execute'}
             </span>
           </button>

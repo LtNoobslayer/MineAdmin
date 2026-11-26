@@ -1,10 +1,34 @@
 /**
- * Mock data for the on-device sandbox simulation.
- * This allows the app to demonstrate features like live player lists,
- * logs, and server stats without requiring a real backend.
+ * Local Sandbox Simulator Seed State
+ *
+ * Extracted from apiClient.ts so the offline sandbox demo state stays cleanly
+ * separated from native Android Capacitor TCP/RCON transport logic.
  */
 
-import { ConnectedPlayer, ConsoleLogEntry, SandboxState } from '../types/minecraft';
+import { ConnectedPlayer, ConsoleLogEntry } from '../types/minecraft';
+
+export interface SandboxState {
+  online: boolean;
+  motd: string;
+  pingMs: number;
+  playersOnline: number;
+  playersMax: number;
+  version: string;
+  tps: number;
+  memoryUsedMb: number;
+  memoryMaxMb: number;
+  cpuPercent: number;
+  uptime: string;
+  weather: 'clear' | 'rain' | 'thunder';
+  timeOfDay: 'day' | 'noon' | 'sunset' | 'night' | 'midnight';
+  timeTicks: number;
+  whitelistEnabled: boolean;
+  daylightCycle: boolean;
+  worldSpawn: { x: number; y: number; z: number };
+  whitelist: string[];
+  players: ConnectedPlayer[];
+  logs: ConsoleLogEntry[];
+}
 
 export const localSandboxState: SandboxState = {
   online: true,
@@ -37,6 +61,6 @@ export const localSandboxState: SandboxState = {
   logs: [
     { id: 'sb_1', timestamp: '17:15:02', level: 'INFO', text: '[Server] Paper 1.21.1 sandbox engine active', source: 'server' },
     { id: 'sb_2', timestamp: '17:15:06', level: 'INFO', text: 'Steve joined the game', source: 'server' },
-    { id: 'sb_3', timestamp: '17:18:22', level: 'INFO', text: '<Alex> On-device sandbox ready for admin testing!', source: 'player' },
+    { id: 'sb_3', timestamp: '17:18:22', level: 'CHAT', text: '<Alex> On-device sandbox ready for admin testing!', source: 'player' },
   ],
 };

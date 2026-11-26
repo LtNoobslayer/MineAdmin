@@ -4,6 +4,7 @@ const SERVERS_STORAGE_KEY = 'mineadmin_servers_v1';
 const HISTORY_STORAGE_KEY = 'mineadmin_command_history_v1';
 const MACROS_STORAGE_KEY = 'mineadmin_macros_v1';
 const HIDE_SANDBOX_STORAGE_KEY = 'mineadmin_hide_sandbox_v1';
+const DESTRUCTIVE_GUARD_STORAGE_KEY = 'mineadmin_destructive_guard_v1';
 
 /**
  * Generic LocalStorage Helpers
@@ -152,29 +153,42 @@ export function loadServers(): MinecraftServer[] {
 }
 
 export function loadHideSandbox(): boolean {
-  const saved = getStorageItem<string>(HIDE_SANDBOX_STORAGE_KEY);
-  return saved === 'true';
+  const saved = getStorageItem<string | boolean>(HIDE_SANDBOX_STORAGE_KEY);
+  return saved === true || saved === 'true';
 }
 
 export function saveHideSandbox(hide: boolean): void {
-  setStorageItem(HIDE_SANDBOX_STORAGE_KEY, hide ? 'true' : 'false');
+  setStorageItem(HIDE_SANDBOX_STORAGE_KEY, hide);
+}
+
+export function loadDestructiveGuardEnabled(): boolean {
+  const saved = getStorageItem<boolean | string>(DESTRUCTIVE_GUARD_STORAGE_KEY);
+  if (saved === null) return true;
+  if (typeof saved === 'boolean') return saved;
+  return saved !== 'false';
+}
+
+export function saveDestructiveGuardEnabled(enabled: boolean): void {
+  setStorageItem(DESTRUCTIVE_GUARD_STORAGE_KEY, enabled);
 }
 
 export function saveServers(servers: MinecraftServer[]): void {
   setStorageItem(SERVERS_STORAGE_KEY, servers);
 }
 
+const DEFAULT_COMMAND_HISTORY = [
+  '/list',
+  '/tps',
+  '/weather clear',
+  '/time set day',
+  '/gamemode creative Alex',
+];
+
 export function loadCommandHistory(): string[] {
   const saved = getStorageItem<string[]>(HISTORY_STORAGE_KEY);
   if (!saved) {
-    setStorageItem(HISTORY_STORAGE_KEY, [
-      '/list',
-      '/tps',
-      '/weather clear',
-      '/time set day',
-      '/gamemode creative Alex',
-    ]);
-    return [];
+    setStorageItem(HISTORY_STORAGE_KEY, DEFAULT_COMMAND_HISTORY);
+    return DEFAULT_COMMAND_HISTORY;
   }
   return saved;
 }

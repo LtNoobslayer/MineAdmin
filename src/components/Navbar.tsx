@@ -1,10 +1,13 @@
 import React from 'react';
-import { Server, Plus, ChevronLeft, ShieldCheck, Lock } from 'lucide-react';
+import { Server, Plus, ChevronLeft, ShieldCheck, Lock, Settings } from 'lucide-react';
 import { MinecraftServer } from '../types/minecraft';
 
 interface NavbarProps {
   selectedServer: MinecraftServer | null;
+  isSettingsOpen?: boolean;
   onSelectServer: (server: MinecraftServer | null) => void;
+  onOpenSettings?: () => void;
+  onCloseSettings?: () => void;
   onOpenAddServer: () => void;
   onOpenVaultModal?: () => void;
   hasPinConfigured?: boolean;
@@ -13,12 +16,25 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({
   selectedServer,
+  isSettingsOpen = false,
   onSelectServer,
+  onOpenSettings,
+  onCloseSettings,
   onOpenAddServer,
   onOpenVaultModal,
   hasPinConfigured,
   onLockVault,
 }) => {
+  const showBackButton = Boolean(selectedServer || isSettingsOpen);
+
+  const handleBackClick = () => {
+    if (isSettingsOpen) {
+      onCloseSettings?.();
+      return;
+    }
+    onSelectServer(null);
+  };
+
   return (
     <header
       className="shrink-0 z-40 w-full border-b border-slate-800/80 bg-slate-950/95 backdrop-blur-md px-3 sm:px-6 pb-2.5 sm:pb-3"
@@ -27,12 +43,12 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
         {/* Zone 1: Brand Wordmark */}
         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-          {selectedServer && (
+          {showBackButton && (
             <button
-              onClick={() => onSelectServer(null)}
+              onClick={handleBackClick}
               className="p-1.5 -ml-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
-              title="Back to Servers"
-              aria-label="Back to Server List"
+              title={isSettingsOpen ? 'Back' : 'Back to Servers'}
+              aria-label={isSettingsOpen ? 'Close Settings' : 'Back to Server List'}
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
@@ -41,6 +57,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             href="#"
             onClick={(e) => {
               e.preventDefault();
+              onCloseSettings?.();
               onSelectServer(null);
             }}
             className="flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap"
@@ -59,7 +76,9 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Zone 2: Navigation / Active Server Indicator */}
         <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-400 whitespace-nowrap">
-          {selectedServer ? (
+          {isSettingsOpen ? (
+            <span className="text-sm font-semibold text-white">Global Settings</span>
+          ) : selectedServer ? (
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-emerald-400" />
               <span className="text-white font-semibold">{selectedServer.name}</span>
@@ -89,7 +108,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {hasPinConfigured && onLockVault && (
             <button
               onClick={onLockVault}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
               title="Lock App with Master PIN"
               aria-label="Lock Vault"
             >
@@ -101,7 +120,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {onOpenVaultModal && (
             <button
               onClick={onOpenVaultModal}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
               title="On-Device AES-256 Security Vault"
               aria-label="Security Vault"
             >
@@ -110,9 +129,25 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
+          {onOpenSettings && (
+            <button
+              onClick={isSettingsOpen ? onCloseSettings : onOpenSettings}
+              className={`hidden md:flex p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs font-semibold items-center gap-1.5 transition-colors whitespace-nowrap ${
+                isSettingsOpen
+                  ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
+                  : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white'
+              }`}
+              title="Global App Settings"
+              aria-label="Settings"
+            >
+              <Settings className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Settings</span>
+            </button>
+          )}
+
           <button
             onClick={onOpenAddServer}
-            className="flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] shadow-sm shadow-emerald-950"
+            className="flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] shadow-sm shadow-emerald-950 whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span className="hidden xs:inline">Add Server</span>
