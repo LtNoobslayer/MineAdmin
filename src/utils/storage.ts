@@ -3,8 +3,29 @@ import { MinecraftServer, AdminMacro } from '../types/minecraft';
 const SERVERS_STORAGE_KEY = 'mineadmin_servers_v1';
 const HISTORY_STORAGE_KEY = 'mineadmin_command_history_v1';
 const MACROS_STORAGE_KEY = 'mineadmin_macros_v1';
-
 const HIDE_SANDBOX_STORAGE_KEY = 'mineadmin_hide_sandbox_v1';
+
+/**
+ * Generic LocalStorage Helpers
+ */
+function getStorageItem<T>(key: string): T | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (e) {
+    console.error(`Failed to parse storage key: ${key}`, e);
+    return null;
+  }
+}
+
+function setStorageItem<T>(key: string, value: T): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) {
+    console.error(`Failed to save storage key: ${key}`, e);
+  }
+}
 
 export const DEFAULT_SERVERS: MinecraftServer[] = [
   {
@@ -22,7 +43,7 @@ export const DEFAULT_SERVERS: MinecraftServer[] = [
     cachedStatus: {
       online: true,
       motd: '§a⛏ §lMineAdmin Survival SMP §r§7[1.21.1]\n§e§lNEW §6Nether Hub & Trading Outpost!',
-      pingMs: 18,
+      pingMs: 14,
       playersOnline: 7,
       playersMax: 50,
       version: 'Paper 1.21.1',
@@ -115,94 +136,63 @@ export const DEFAULT_MACROS: AdminMacro[] = [
 ];
 
 export function loadServers(): MinecraftServer[] {
-  try {
-    const raw = localStorage.getItem(SERVERS_STORAGE_KEY);
-    if (!raw) {
-      saveServers(DEFAULT_SERVERS);
-      return DEFAULT_SERVERS;
-    }
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      // Trim out any legacy second sandbox server
-      const trimmed = parsed.filter((s: MinecraftServer) => s.id !== 'sandbox-creative');
-      if (trimmed.length !== parsed.length) {
-        saveServers(trimmed);
-      }
-      return trimmed.length > 0 ? trimmed : DEFAULT_SERVERS;
-    }
-    return DEFAULT_SERVERS;
-  } catch (e) {
-    console.error('Failed to parse saved servers, loading defaults', e);
+  const saved = getStorageItem<MinecraftServer[]>(SERVERS_STORAGE_KEY);
+  if (!saved) {
+    setStorageItem(SERVERS_STORAGE_KEY, DEFAULT_SERVERS);
     return DEFAULT_SERVERS;
   }
+
+  // Trim out any legacy second sandbox server
+  const trimmed = saved.filter((s: MinecraftServer) => s.id !== 'sandbox-creative');
+  if (trimmed.length !== saved.length) {
+    setStorageItem(SERVERS_STORAGE_KEY, trimmed);
+  }
+  
+  return trimmed.length > 0 ? trimmed : DEFAULT_SERVERS;
 }
 
 export function loadHideSandbox(): boolean {
-  try {
-    return localStorage.getItem(HIDE_SANDBOX_STORAGE_KEY) === 'true';
-  } catch (e) {
-    return false;
-  }
+  const saved = getStorageItem<string>(HIDE_SANDBOX_STORAGE_KEY);
+  return saved === 'true';
 }
 
 export function saveHideSandbox(hide: boolean): void {
-  try {
-    localStorage.setItem(HIDE_SANDBOX_STORAGE_KEY, hide ? 'true' : 'false');
-  } catch (e) {
-    console.error('Failed to save hide sandbox setting', e);
-  }
+  setStorageItem(HIDE_SANDBOX_STORAGE_KEY, hide ? 'true' : 'false');
 }
 
 export function saveServers(servers: MinecraftServer[]): void {
-  try {
-    localStorage.setItem(SERVERS_STORAGE_KEY, JSON.stringify(servers));
-  } catch (e) {
-    console.error('Failed to save servers to localStorage', e);
-  }
+  setStorageItem(SERVERS_STORAGE_KEY, servers);
 }
 
 export function loadCommandHistory(): string[] {
-  try {
-    const raw = localStorage.getItem(HISTORY_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [
+  const saved = getStorageItem<string[]>(HISTORY_STORAGE_KEY);
+  if (!saved) {
+    setStorageItem(HISTORY_STORAGE_KEY, [
       '/list',
       '/tps',
       '/weather clear',
       '/time set day',
       '/gamemode creative Alex',
-    ];
-  } catch (e) {
+    ]);
     return [];
   }
+  return saved;
 }
 
 export function saveCommandHistory(history: string[]): void {
-  try {
-    // Retain up to 40 entries
-    const truncated = history.slice(-40);
-    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(truncated));
-  } catch (e) {
-    console.error('Failed to save command history', e);
-  }
+  const truncated = history.slice(-40);
+  setStorageItem(HISTORY_STORAGE_KEY, truncated);
 }
 
 export function loadMacros(): AdminMacro[] {
-  try {
-    const raw = localStorage.getItem(MACROS_STORAGE_KEY);
-    if (!raw) {
-      saveMacros(DEFAULT_MACROS);
-      return DEFAULT_MACROS;
-    }
-    return JSON.parse(raw);
-  } catch (e) {
+  const saved = getStorageItem<AdminMacro[]>(MACROS_STORAGE_KEY);
+  if (!saved) {
+    setStorageItem(MACROS_STORAGE_KEY, DEFAULT_MACROS);
     return DEFAULT_MACROS;
   }
+  return saved;
 }
 
 export function saveMacros(macros: AdminMacro[]): void {
-  try {
-    localStorage.setItem(MACROS_STORAGE_KEY, JSON.stringify(macros));
-  } catch (e) {
-    console.error('Failed to save macros', e);
-  }
+  setStorageItem(MACROS_STORAGE_KEY, macros);
 }
