@@ -46,6 +46,7 @@ import {
   translateConsoleCommand,
   commandNeedsWorldContext,
   getNormalizedWorlds,
+  versionAtLeast,
   DEFAULT_WORLD_NAMES,
 } from '../utils/commandAutocomplete';
 import { checkDestructiveCommand } from '../utils/destructiveGuard';
@@ -116,7 +117,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     whitelist: string[];
     whitelistEnabled: boolean;
     daylightCycle: boolean | null;
-    daylightRule: 'doDaylightCycle' | 'advance_time';
+    daylightRule: 'doDaylightCycle' | 'advance_time' | null;
     worldSpawn?: { x: number; y: number; z: number } | null;
     tps?: number | null;
     timeTicks?: number | null;
@@ -127,7 +128,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     whitelist: [],
     whitelistEnabled: true,
     daylightCycle: null,
-    daylightRule: 'doDaylightCycle',
+    daylightRule: null,
     worldSpawn: server.worldSpawn || server.cachedStatus?.worldSpawn || null,
     tps: server.cachedStatus?.tps || null,
     timeTicks: server.cachedStatus?.timeTicks || null,
@@ -270,6 +271,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   };
 
   useEffect(() => {
+    setSandboxData((prev) => ({ ...prev, daylightRule: null }));
     fetchServerDetails();
     const interval = setInterval(fetchServerDetails, 4000);
     return () => clearInterval(interval);
@@ -416,6 +418,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   const effectiveTps = sandboxData.tps ?? status?.tps ?? null;
   const effectiveTimeTicks = sandboxData.timeTicks ?? status?.timeTicks ?? null;
   const effectiveTimeOfDay = sandboxData.timeOfDay ?? status?.timeOfDay ?? null;
+  const effectiveDaylightRule: 'doDaylightCycle' | 'advance_time' =
+    sandboxData.daylightRule ?? (versionAtLeast(resolvedVersion, '1.21.11') ? 'advance_time' : 'doDaylightCycle');
 
   const startEditSpawn = () => {
     if (effectiveWorldSpawn) {
@@ -1582,7 +1586,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                       onClick={() => {
                         const nextState = !(sandboxData.daylightCycle ?? true);
                         setSandboxData((prev) => ({ ...prev, daylightCycle: nextState }));
-                        executeAndLog(`/gamerule ${sandboxData.daylightRule} ${nextState}`);
+                        executeAndLog(`/gamerule ${effectiveDaylightRule} ${nextState}`);
                       }}
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
                         sandboxData.daylightCycle === false
@@ -1609,7 +1613,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     )
                   </p>
                   <div className="p-2 bg-slate-950 rounded-lg font-mono text-[11px] text-emerald-400 truncate mb-3">
-                    /gamerule {sandboxData.daylightRule} {sandboxData.daylightCycle === false ? 'false' : 'true'}
+                    /gamerule {effectiveDaylightRule} {sandboxData.daylightCycle === false ? 'false' : 'true'}
                   </div>
                 </div>
 
@@ -1618,7 +1622,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     type="button"
                     onClick={() => {
                       setSandboxData((prev) => ({ ...prev, daylightCycle: true }));
-                      executeAndLog(`/gamerule ${sandboxData.daylightRule} true`);
+                      executeAndLog(`/gamerule ${effectiveDaylightRule} true`);
                     }}
                     className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] border ${
                       sandboxData.daylightCycle === true
@@ -1632,7 +1636,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     type="button"
                     onClick={() => {
                       setSandboxData((prev) => ({ ...prev, daylightCycle: false }));
-                      executeAndLog(`/gamerule ${sandboxData.daylightRule} false`);
+                      executeAndLog(`/gamerule ${effectiveDaylightRule} false`);
                     }}
                     className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] border ${
                       sandboxData.daylightCycle === false

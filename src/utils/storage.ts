@@ -144,11 +144,30 @@ export function loadServers(): MinecraftServer[] {
   }
 
   // Trim out any legacy second sandbox server
-  const trimmed = saved.filter((s: MinecraftServer) => s.id !== 'sandbox-creative');
-  if (trimmed.length !== saved.length) {
+  let didMigrate = false;
+  const trimmed = saved
+    .filter((s: MinecraftServer) => s.id !== 'sandbox-creative')
+    .map((s: MinecraftServer) => {
+      const hasLegacyDefaultWorlds =
+        Array.isArray(s.worldNames) &&
+        s.worldNames.length === 3 &&
+        s.worldNames[0] === 'minecraft:overworld' &&
+        s.worldNames[1] === 'minecraft:the_nether' &&
+        s.worldNames[2] === 'minecraft:the_end';
+      if (hasLegacyDefaultWorlds && (!s.activeWorld || s.activeWorld === 'minecraft:overworld')) {
+        didMigrate = true;
+        return {
+          ...s,
+          worldNames: ['world', 'world_nether', 'world_the_end'],
+          activeWorld: 'world',
+        };
+      }
+      return s;
+    });
+  if (trimmed.length !== saved.length || didMigrate) {
     setStorageItem(SERVERS_STORAGE_KEY, trimmed);
   }
-  
+
   return trimmed.length > 0 ? trimmed : DEFAULT_SERVERS;
 }
 

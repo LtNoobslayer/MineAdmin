@@ -174,7 +174,7 @@ export function parseMinecraftVersion(
   };
 }
 
-function versionAtLeast(parsed: ParsedMinecraftVersion, minStr: string): boolean {
+export function versionAtLeast(parsed: ParsedMinecraftVersion, minStr: string): boolean {
   const min = parseVersionTuple(minStr);
   if (!min) return true;
   return parsed.numeric >= min.numeric;
@@ -206,7 +206,6 @@ export function getNormalizedWorlds(worlds?: string[], activeWorld?: string): st
 
 const CONSOLE_WORLD_COMMANDS = new Set([
   'time',
-  'weather',
   'setworldspawn',
   'spawnpoint',
   'forceload',
@@ -309,17 +308,22 @@ export function applyWorldContextToCommand(
   );
   const prefix = hasLeadingSlash ? '/' : '';
 
-  // `/time <action> [value] <world>` is used on 26.1+ and Paper/Bukkit multiworld servers
+  // `/time <action> [value] <world>` is used on 26.1+ servers with world names (e.g. `world`).
+  // Older servers (e.g. 1.21.1 Forge) and namespaced IDs (e.g. `minecraft:overworld`) use `/execute in <dim> run`.
   if (root === 'time') {
-    if (versionAtLeast(parsedVersion, '26.1') || !targetWorld.includes(':')) {
+    if (versionAtLeast(parsedVersion, '26.1') && !targetWorld.includes(':')) {
       return {
         command: `${prefix}${body} ${targetWorld}`,
         wasModified: true,
         targetWorld,
       };
     }
+    const dimForTime = resolveDimensionForExecute(targetWorld);
+    if (!dimForTime) {
+      return { command: rawCommand, wasModified: false };
+    }
     return {
-      command: `${prefix}execute in ${targetWorld} run ${body}`,
+      command: `${prefix}execute in ${dimForTime} run ${body}`,
       wasModified: true,
       targetWorld,
     };
@@ -1693,7 +1697,7 @@ const COMMAND_DEFINITIONS: CommandDef[] = [
         }
       }
 
-      if (tokens.length === 4 && (action === 'set' || action === 'add' || action === 'query' || (is26Plus && action === 'rate'))) {
+      if (is26Plus && tokens.length === 4 && (action === 'set' || action === 'add' || action === 'query' || action === 'rate')) {
         return getWorldSuggestions(ctx.worlds, ctx.activeWorld);
       }
 
@@ -1774,8 +1778,8 @@ const COMMAND_DEFINITIONS: CommandDef[] = [
   {
     command: 'weather',
     syntax: '/weather <clear|rain|thunder> [duration]',
-    description: 'Sets weather (Console auto-targets selected world)',
-    needsWorldContext: true,
+    description: 'Sets global Overworld weather (clear, rain, or thunderstorm)',
+    needsWorldContext: false,
     args: (tokens) => {
       if (tokens.length === 2) {
         return [
@@ -1862,8 +1866,10 @@ function getVisibleCommands(version: ParsedMinecraftVersion): CommandDef[] {
 }
 
 function getEffectiveSyntax(def: CommandDef, version: ParsedMinecraftVersion): string {
-  if (def.command === 'time' && versionAtLeast(version, '26.1')) {
-    return '/time <set|add|query|pause|resume|rate> [value] [world]';
+  if (def.command === 'time') {
+    return versionAtLeast(version, '26.1')
+      ? '/time <set|add|query|pause|resume|rate> [value] [world]'
+      : '/time <set|add|query> <value>';
   }
   return def.syntax;
 }
