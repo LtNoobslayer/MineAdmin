@@ -191,6 +191,7 @@ public class MinecraftRconPlugin extends Plugin {
         final int rconPort = clampPort(call.getInt("rconPort", 25575), 25575);
         final String rconPassword = call.getString("rconPassword", "");
         final boolean includeTime = Boolean.TRUE.equals(call.getBoolean("includeTime", false));
+        final boolean includePlayers = Boolean.TRUE.equals(call.getBoolean("includePlayers", false));
         final String requestedWorld = trimOrEmpty(call.getString("activeWorld"));
         final String targetWorld = requestedWorld.isEmpty() ? "world" : requestedWorld;
         final boolean is26Plus = Boolean.TRUE.equals(call.getBoolean("is26Plus", false));
@@ -221,17 +222,19 @@ public class MinecraftRconPlugin extends Plugin {
             if (rconPassword != null && !rconPassword.isEmpty()) {
                 try (RconSession session = new RconSession(host, rconPort, rconPassword)) {
                     rconConnected = true;
-                    // 1. Query online players via /list
-                    String listOut = stripSectionCodes(session.sendCommand("list"));
-                    List<String> onlineNames = parseListCommandOutput(listOut);
-                    for (String name : onlineNames) {
-                        JSObject player = new JSObject();
-                        player.put("uuid", "rcon-" + name.toLowerCase(Locale.ROOT));
-                        player.put("username", name);
-                        player.put("joinedAt", "Online");
-                        playersArr.put(player);
+                    // 1. Query online players via /list only when requested (launch/focus, drill down, players tab, or manual sync)
+                    if (includePlayers) {
+                        String listOut = stripSectionCodes(session.sendCommand("list"));
+                        List<String> onlineNames = parseListCommandOutput(listOut);
+                        for (String name : onlineNames) {
+                            JSObject player = new JSObject();
+                            player.put("uuid", "rcon-" + name.toLowerCase(Locale.ROOT));
+                            player.put("username", name);
+                            player.put("joinedAt", "Online");
+                            playersArr.put(player);
+                        }
+                        playersSynced = true;
                     }
-                    playersSynced = true;
 
                     // 2. Query whitelist via /whitelist list
                     try {
@@ -317,9 +320,34 @@ public class MinecraftRconPlugin extends Plugin {
                 } catch (Exception e) {
                     String errMsg = e.getMessage() != null ? e.getMessage().toLowerCase(Locale.ROOT) : "";
                     authFailed = errMsg.contains("authentication failed");
-                    // Fallback to SLP sample players if RCON is temporarily unreachable
-                    JSObject slp = performSlpPing(host, gamePort);
-                    if (slp.optBoolean("online", false)) {
+                    // Fallback to SLP sample players if RCON is temporarily unreachable and player list was requested
+                    if (includePlayers) {
+                        JSObject slp = performSlpPing(host, gamePort);
+                        if (slp.optBoolean("online", false)) {
+                            playersSynced = true;
+                            try {
+                                JSONArray samples = slp.optJSONArray("samplePlayers");
+                                if (samples != null) {
+                                    for (int i = 0; i < samples.length(); i++) {
+                                        JSONObject sp = samples.getJSONObject(i);
+                                        JSObject p = new JSObject();
+                                        p.put("uuid", sp.optString("id", "slp-" + i));
+                                        p.put("username", sp.optString("name", "Player"));
+                                        p.put("joinedAt", "Online");
+                                        playersArr.put(p);
+                                    }
+                                }
+                            } catch (JSONException ignored) {
+                            }
+                        }
+                    }
+                }
+            } else {
+                // No RCON password configured: use SLP sample players when requested
+                JSObject slp = performSlpPing(host, gamePort);
+                if (slp.optBoolean("online", false)) {
+                    rconConnected = true; // No RCON password configured, SLP reachable
+                    if (includePlayers) {
                         playersSynced = true;
                         try {
                             JSONArray samples = slp.optJSONArray("samplePlayers");
@@ -335,27 +363,6 @@ public class MinecraftRconPlugin extends Plugin {
                             }
                         } catch (JSONException ignored) {
                         }
-                    }
-                }
-            } else {
-                // No RCON password configured: use SLP sample players
-                JSObject slp = performSlpPing(host, gamePort);
-                if (slp.optBoolean("online", false)) {
-                    rconConnected = true; // No RCON password configured, SLP reachable
-                    playersSynced = true;
-                    try {
-                        JSONArray samples = slp.optJSONArray("samplePlayers");
-                        if (samples != null) {
-                            for (int i = 0; i < samples.length(); i++) {
-                                JSONObject sp = samples.getJSONObject(i);
-                                JSObject p = new JSObject();
-                                p.put("uuid", sp.optString("id", "slp-" + i));
-                                p.put("username", sp.optString("name", "Player"));
-                                p.put("joinedAt", "Online");
-                                playersArr.put(p);
-                            }
-                        }
-                    } catch (JSONException ignored) {
                     }
                 }
             }

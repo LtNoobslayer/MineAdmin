@@ -1,5 +1,5 @@
 import React from 'react';
-import { Terminal, Users, Wifi, RefreshCw, ChevronRight, Settings2, Trash2, Lock, ShieldCheck } from 'lucide-react';
+import { Terminal, Users, Wifi, RefreshCw, ChevronRight, Settings2, Trash2, Lock, EyeOff } from 'lucide-react';
 import { MinecraftServer } from '../types/minecraft';
 import { MinecraftFormattedText } from '../utils/minecraftColors';
 
@@ -9,6 +9,7 @@ interface ServerCardProps {
   onRefresh: (server: MinecraftServer) => void;
   onEdit: (server: MinecraftServer) => void;
   onDelete: (serverId: string) => void;
+  onHideSandbox?: () => void;
   isRefreshing?: boolean;
 }
 
@@ -18,6 +19,7 @@ export const ServerCard: React.FC<ServerCardProps> = ({
   onRefresh,
   onEdit,
   onDelete,
+  onHideSandbox,
   isRefreshing,
 }) => {
   const status = server.cachedStatus;
@@ -106,7 +108,21 @@ export const ServerCard: React.FC<ServerCardProps> = ({
             >
               <Settings2 className="w-4 h-4" />
             </button>
-            {!server.isSandbox && (
+            {server.isSandbox ? (
+              onHideSandbox && (
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onHideSandbox();
+                  }}
+                  className="p-2 text-slate-400 hover:text-amber-300 rounded-lg hover:bg-slate-800 transition-colors"
+                  title="Hide Sandbox"
+                  aria-label="Hide Sandbox"
+                >
+                  <EyeOff className="w-4 h-4" />
+                </button>
+              )
+            ) : (
               <button
                 onClick={(e) => {
                   e.stopPropagation();

@@ -702,6 +702,7 @@ export default function App() {
                       onRefresh={handlePingServer}
                       onEdit={(s) => setEditingServer(s)}
                       onDelete={handleDeleteServer}
+                      onHideSandbox={handleToggleSandbox}
                       isRefreshing={refreshingServers[server.id]}
                     />
                   ))}

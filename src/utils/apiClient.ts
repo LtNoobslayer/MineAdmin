@@ -28,6 +28,7 @@ export interface MinecraftRconPluginInterface {
     rconPort: number;
     rconPassword?: string;
     includeTime?: boolean;
+    includePlayers?: boolean;
     activeWorld?: string;
     is26Plus?: boolean;
   }): Promise<any>;
@@ -504,7 +505,7 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
 
     if (endpoint.includes('/live-sync')) {
       return {
-        players: [...localSandboxState.players],
+        ...(payload.includePlayers ? { players: [...localSandboxState.players] } : {}),
         whitelist: [...localSandboxState.whitelist],
         whitelistEnabled: localSandboxState.whitelistEnabled,
         daylightCycle: localSandboxState.daylightCycle,
@@ -604,6 +605,7 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
         rconPort,
         rconPassword: payload.rconPassword ? String(payload.rconPassword) : '',
         includeTime: Boolean(payload.includeTime),
+        includePlayers: Boolean(payload.includePlayers),
         activeWorld: payload.activeWorld ? String(payload.activeWorld) : undefined,
         is26Plus: Boolean(payload.is26Plus),
       });
@@ -623,6 +625,7 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
             rconPort,
             rconPassword: payload.rconPassword ? String(payload.rconPassword) : '',
             includeTime: Boolean(payload.includeTime),
+            includePlayers: Boolean(payload.includePlayers),
             activeWorld: payload.activeWorld ? String(payload.activeWorld) : undefined,
             is26Plus: Boolean(payload.is26Plus),
           });

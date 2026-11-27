@@ -226,7 +226,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     });
 
   // Fetch live state for BOTH sandbox and live servers
-  const fetchServerDetails = async (options?: { includeTime?: boolean }) => {
+  const fetchServerDetails = async (options?: { includeTime?: boolean; includePlayers?: boolean }) => {
     try {
       setIsSyncingLive(true);
       let effectivePassword = server.rconPassword || '';
@@ -249,6 +249,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         rconPassword: effectivePassword,
         isSandbox: server.isSandbox,
         includeTime: Boolean(options?.includeTime),
+        includePlayers: Boolean(options?.includePlayers),
         activeWorld,
         is26Plus: versionAtLeast(currentVersion, '26.1'),
       });
@@ -281,17 +282,34 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   };
 
   const prevTabRef = useRef<string>(activeTab);
+  const activeTabRef = useRef<string>(activeTab);
   const isFirstSyncRef = useRef<boolean>(true);
+  activeTabRef.current = activeTab;
 
   useEffect(() => {
     isFirstSyncRef.current = true;
     prevTabRef.current = activeTab;
     setSandboxData((prev) => ({ ...prev, daylightRule: null }));
-    fetchServerDetails({ includeTime: activeTab === 'overview' });
+    fetchServerDetails({ includeTime: activeTab === 'overview', includePlayers: true });
+
     const interval = setInterval(() => {
-      fetchServerDetails({ includeTime: false });
+      fetchServerDetails({ includeTime: false, includePlayers: false });
     }, 4000);
-    return () => clearInterval(interval);
+
+    const handleFocusSync = () => {
+      if (document.visibilityState === 'visible') {
+        fetchServerDetails({
+          includeTime: activeTabRef.current === 'overview',
+          includePlayers: true,
+        });
+      }
+    };
+    document.addEventListener('visibilitychange', handleFocusSync);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleFocusSync);
+    };
   }, [server.id, server.isSandbox, server.host, server.privateHost, server.rconPort]);
 
   useEffect(() => {
@@ -300,8 +318,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       prevTabRef.current = activeTab;
       return;
     }
-    if (activeTab === 'overview' && prevTabRef.current !== 'overview') {
-      fetchServerDetails({ includeTime: true });
+    const enteredOverview = activeTab === 'overview' && prevTabRef.current !== 'overview';
+    const enteredPlayers = activeTab === 'players' && prevTabRef.current !== 'players';
+    if (enteredOverview || enteredPlayers) {
+      fetchServerDetails({
+        includeTime: enteredOverview,
+        includePlayers: enteredPlayers,
+      });
     }
     prevTabRef.current = activeTab;
   }, [activeTab]);
@@ -345,9 +368,10 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       }));
     }
 
-    // Refresh state shortly after command runs; only re-fetch time when a /time command ran
+    // Refresh state shortly after command runs; only re-fetch time/players on matching commands
     const isTimeCommand = /^\/?(?:execute\b.*\brun\s+)?time\b/i.test(cleanCmd);
-    setTimeout(() => fetchServerDetails({ includeTime: isTimeCommand }), 600);
+    const isPlayerCommand = /^\/?(?:execute\b.*\brun\s+)?(?:list|kick|ban|ban-ip|pardon|op|deop|gamemode|effect|kill)\b/i.test(cleanCmd);
+    setTimeout(() => fetchServerDetails({ includeTime: isTimeCommand, includePlayers: isPlayerCommand }), 600);
   };
 
   // Auto-scroll terminal
@@ -607,7 +631,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             <button
               onClick={() => {
                 onRefresh();
-                fetchServerDetails({ includeTime: true });
+                fetchServerDetails({ includeTime: true, includePlayers: true });
               }}
               disabled={isRefreshing}
               className={`p-2.5 shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition-colors border border-slate-700 ${
@@ -1430,10 +1454,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    executeAndLog('/list');
-                    fetchServerDetails();
-                  }}
+                  onClick={() => fetchServerDetails({ includePlayers: true })}
                   className="py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-colors border border-slate-700"
                   title="Query /list over RCON to refresh connected player list"
                 >
@@ -1455,10 +1476,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 </p>
                 <button
                   type="button"
-                  onClick={() => {
-                    executeAndLog('/list');
-                    fetchServerDetails();
-                  }}
+                  onClick={() => fetchServerDetails({ includePlayers: true })}
                   className="py-2 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold inline-flex items-center gap-2 transition-colors active:scale-[0.98]"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -1799,7 +1817,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   type="text"
                   value={newWhitelistPlayer}
                   onChange={(e) => setNewWhitelistPlayer(e.target.value)}
-                  placeholder="Minecraft username (e.g. ScouterSam)..."
+                  placeholder="Minecraft username (e.g. MineAdmin)..."
                   className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                 />
                 <button
