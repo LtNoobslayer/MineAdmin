@@ -262,6 +262,11 @@ export function commandNeedsWorldContext(command: string, designatedWorlds: stri
     return false;
   }
 
+  if (root === 'weather') {
+    const cond = parts[1]?.toLowerCase() || '';
+    return cond === 'clear' || cond === 'rain' || cond === 'thunder';
+  }
+
   if (CONSOLE_WORLD_COMMANDS.has(root)) return true;
 
   if (root === 'tp' || root === 'teleport') {
@@ -324,6 +329,14 @@ export function applyWorldContextToCommand(
     }
     return {
       command: `${prefix}execute in ${dimForTime} run ${body}`,
+      wasModified: true,
+      targetWorld,
+    };
+  }
+
+  if (root === 'weather') {
+    return {
+      command: `${prefix}weather ${targetWorld} ${parts.slice(1).join(' ')}`,
       wasModified: true,
       targetWorld,
     };
@@ -1630,7 +1643,8 @@ const COMMAND_DEFINITIONS: CommandDef[] = [
             arg('pause', 'Pause world clock progression (26.1+)', 'subcommand'),
             arg('resume', 'Resume world clock progression (26.1+)', 'subcommand'),
             arg('rate', 'Set world clock speed multiplier (26.1+)', 'subcommand'),
-            arg('of', 'Inspect specific world clock info (26.1+)', 'subcommand')
+            arg('of', 'Inspect specific world clock info (26.1+)', 'subcommand'),
+            ...getWorldSuggestions(ctx.worlds, ctx.activeWorld)
           );
         }
         return list;
@@ -1777,18 +1791,30 @@ const COMMAND_DEFINITIONS: CommandDef[] = [
   },
   {
     command: 'weather',
-    syntax: '/weather <clear|rain|thunder> [duration]',
-    description: 'Sets global Overworld weather (clear, rain, or thunderstorm)',
-    needsWorldContext: false,
-    args: (tokens) => {
+    syntax: '/weather [world] <clear|rain|thunder> [duration]',
+    description: 'Sets world weather (/weather <world> <clear|rain|thunder>)',
+    needsWorldContext: true,
+    args: (tokens, ctx) => {
+      const conditions = [
+        arg('clear', 'Sunny, cloudless skies'),
+        arg('rain', 'Rainfall / snowfall in cold biomes'),
+        arg('thunder', 'Thunderstorm with lightning'),
+      ];
+      const durations = [arg('5m', '5 minutes'), arg('10m', '10 minutes'), arg('1d', '1 full day')];
       if (tokens.length === 2) {
-        return [
-          arg('clear', 'Sunny, cloudless skies'),
-          arg('rain', 'Rainfall / snowfall in cold biomes'),
-          arg('thunder', 'Thunderstorm with lightning'),
-        ];
+        return [...getWorldSuggestions(ctx.worlds, ctx.activeWorld), ...conditions];
       }
-      if (tokens.length === 3) return [arg('5m', '5 minutes'), arg('10m', '10 minutes'), arg('1d', '1 full day')];
+      const second = tokens[1]?.toLowerCase() || '';
+      const hasConditionFirst = second === 'clear' || second === 'rain' || second === 'thunder';
+      if (tokens.length === 3) {
+        return hasConditionFirst ? durations : conditions;
+      }
+      if (tokens.length === 4 && !hasConditionFirst) {
+        const third = tokens[2]?.toLowerCase() || '';
+        if (third === 'clear' || third === 'rain' || third === 'thunder') {
+          return durations;
+        }
+      }
       return [];
     },
   },
@@ -1868,7 +1894,7 @@ function getVisibleCommands(version: ParsedMinecraftVersion): CommandDef[] {
 function getEffectiveSyntax(def: CommandDef, version: ParsedMinecraftVersion): string {
   if (def.command === 'time') {
     return versionAtLeast(version, '26.1')
-      ? '/time <set|add|query|pause|resume|rate> [value] [world]'
+      ? '/time [world] | <set|add|query|pause|resume|rate> [value] [world]'
       : '/time <set|add|query> <value>';
   }
   return def.syntax;

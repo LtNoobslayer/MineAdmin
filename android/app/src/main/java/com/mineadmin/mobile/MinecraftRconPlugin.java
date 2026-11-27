@@ -190,6 +190,10 @@ public class MinecraftRconPlugin extends Plugin {
         final int gamePort = clampPort(call.getInt("port", 25565), 25565);
         final int rconPort = clampPort(call.getInt("rconPort", 25575), 25575);
         final String rconPassword = call.getString("rconPassword", "");
+        final boolean includeTime = Boolean.TRUE.equals(call.getBoolean("includeTime", false));
+        final String requestedWorld = trimOrEmpty(call.getString("activeWorld"));
+        final String targetWorld = requestedWorld.isEmpty() ? "world" : requestedWorld;
+        final boolean is26Plus = Boolean.TRUE.equals(call.getBoolean("is26Plus", false));
 
         if (host.isEmpty()) {
             JSObject err = new JSObject();
@@ -259,24 +263,33 @@ public class MinecraftRconPlugin extends Plugin {
                     } catch (Exception ignored) {
                     }
 
-                    // 4. Query world daytime ticks (1.13-1.21.x + 26.x World Clocks & Timelines)
-                    try {
-                        String[] timeCommands = new String[] {
-                            "time query daytime",
-                            "time of minecraft:overworld query minecraft:day",
-                            "time of minecraft:overworld query time",
-                            "time query time"
-                        };
-                        for (String cmd : timeCommands) {
-                            String timeOut = stripSectionCodes(session.sendCommand(cmd));
-                            Integer parsed = parseTimeTicksOutput(timeOut);
-                            if (parsed != null) {
-                                timeTicks = ((parsed % 24000) + 24000) % 24000;
-                                timeOfDay = classifyTimeOfDay(timeTicks);
-                                break;
+                    // 4. Query world daytime ticks only when requested (metrics page entry / explicit user refresh)
+                    if (includeTime) {
+                        try {
+                            String[] timeCommands = is26Plus
+                                    ? new String[] {
+                                        "time " + targetWorld,
+                                        "time",
+                                        "time query daytime",
+                                        "time query time"
+                                    }
+                                    : new String[] {
+                                        "time query daytime",
+                                        "time " + targetWorld,
+                                        "time",
+                                        "time query time"
+                                    };
+                            for (String cmd : timeCommands) {
+                                String timeOut = stripSectionCodes(session.sendCommand(cmd));
+                                Integer parsed = parseTimeTicksOutput(timeOut, targetWorld);
+                                if (parsed != null) {
+                                    timeTicks = ((parsed % 24000) + 24000) % 24000;
+                                    timeOfDay = classifyTimeOfDay(timeTicks);
+                                    break;
+                                }
                             }
+                        } catch (Exception ignored) {
                         }
-                    } catch (Exception ignored) {
                     }
 
                     // 5. Query daylight gamerule (legacy doDaylightCycle or 1.21.11+/26.x advance_time)
@@ -893,10 +906,49 @@ public class MinecraftRconPlugin extends Plugin {
         return null;
     }
 
-    private static Integer parseTimeTicksOutput(String output) {
+    private static Integer parseTimeTicksOutput(String output, String targetWorld) {
         if (output == null || output.isEmpty() || isCommandErrorOutput(output)) return null;
 
-        Matcher legacy = Pattern.compile("the time is\\s+(\\d+)", Pattern.CASE_INSENSITIVE).matcher(output);
+        // If /time listed multiple worlds/dimensions, prioritize lines matching exact targetWorld (or overworld fallback)
+        String scopedOutput = output;
+        String[] lines = output.split("\\r?\\n");
+        if (lines.length > 1 && targetWorld != null && !targetWorld.isEmpty()) {
+            String worldLower = targetWorld.toLowerCase(Locale.ROOT);
+            Pattern worldPattern = Pattern.compile("(?<![a-z0-9_:-])" + Pattern.quote(worldLower) + "(?![a-z0-9_])");
+            StringBuilder matched = new StringBuilder();
+            for (String line : lines) {
+                String lower = line.toLowerCase(Locale.ROOT);
+                if (worldPattern.matcher(lower).find()
+                        || (worldLower.equals("world") && lower.contains("overworld"))) {
+                    matched.append(line).append('\n');
+                }
+            }
+            if (matched.length() > 0) {
+                scopedOutput = matched.toString();
+            }
+        }
+
+        Integer parsedScoped = extractTicksFromTimeText(scopedOutput);
+        if (parsedScoped != null) {
+            return parsedScoped;
+        }
+        return scopedOutput.equals(output) ? null : extractTicksFromTimeText(output);
+    }
+
+    private static Integer extractTicksFromTimeText(String text) {
+        if (text == null || text.isEmpty()) return null;
+
+        // 1. Explicit tick counts like "(4000 ticks)" or "4000 ticks"
+        Matcher explicitTicks = Pattern.compile("(\\d+)\\s*ticks?\\b", Pattern.CASE_INSENSITIVE).matcher(text);
+        if (explicitTicks.find()) {
+            try {
+                return Integer.parseInt(explicitTicks.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        // 2. Vanilla "The time is <ticks>" (avoid matching HH:MM like "10:00")
+        Matcher legacy = Pattern.compile("the time is\\s+(\\d+)(?!:)\\b", Pattern.CASE_INSENSITIVE).matcher(text);
         if (legacy.find()) {
             try {
                 return Integer.parseInt(legacy.group(1));
@@ -904,7 +956,8 @@ public class MinecraftRconPlugin extends Plugin {
             }
         }
 
-        Matcher modern = Pattern.compile("(?:is at|is|:)\\s+(\\d+)t?\\b", Pattern.CASE_INSENSITIVE).matcher(output);
+        // 3. Generic "is <ticks>" / ": <ticks>" (avoid matching HH:MM clock strings)
+        Matcher modern = Pattern.compile("(?:is at|is|:)\\s+(\\d+)t?(?!:)\\b", Pattern.CASE_INSENSITIVE).matcher(text);
         if (modern.find()) {
             try {
                 return Integer.parseInt(modern.group(1));
@@ -912,9 +965,47 @@ public class MinecraftRconPlugin extends Plugin {
             }
         }
 
-        // Strip namespaced resource ids (e.g. minecraft:overworld) then match integer value
-        String cleaned = output.replaceAll("[a-z0-9_.-]+:[a-z0-9_./-]+", " ");
-        Matcher fallback = Pattern.compile("\\b(\\d+)t?\\b").matcher(cleaned);
+        // 4. Compact tick notation like "6000t"
+        Matcher suffixed = Pattern.compile("\\b(\\d+)t\\b", Pattern.CASE_INSENSITIVE).matcher(text);
+        if (suffixed.find()) {
+            try {
+                return Integer.parseInt(suffixed.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        // 5. Clock format fallback (e.g. "10:00 AM", "8:30 PM", "14:00")
+        Matcher clockAmPm = Pattern.compile("\\b(\\d{1,2}):(\\d{2})\\s*(am|pm)\\b", Pattern.CASE_INSENSITIVE).matcher(text);
+        if (clockAmPm.find()) {
+            try {
+                int hour = Integer.parseInt(clockAmPm.group(1));
+                int min = Integer.parseInt(clockAmPm.group(2));
+                boolean isPm = clockAmPm.group(3).equalsIgnoreCase("pm");
+                int hour24 = isPm ? (hour == 12 ? 12 : (hour % 12) + 12) : (hour == 12 ? 0 : hour % 12);
+                int hourTicks = ((hour24 - 6 + 24) % 24) * 1000;
+                int minTicks = Math.round((min * 1000.0f) / 60.0f);
+                return (hourTicks + minTicks) % 24000;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        Matcher clock24 = Pattern.compile("\\b(\\d{1,2}):(\\d{2})\\b").matcher(text);
+        if (clock24.find()) {
+            try {
+                int hour24 = Integer.parseInt(clock24.group(1)) % 24;
+                int min = Integer.parseInt(clock24.group(2));
+                int hourTicks = ((hour24 - 6 + 24) % 24) * 1000;
+                int minTicks = Math.round((min * 1000.0f) / 60.0f);
+                return (hourTicks + minTicks) % 24000;
+            } catch (NumberFormatException ignored) {
+            }
+        }
+
+        // 6. Strip namespaced resource ids and HH:MM strings, then match any standalone integer
+        String cleaned = text
+                .replaceAll("[a-z0-9_.-]+:[a-z0-9_./-]+", " ")
+                .replaceAll("\\b\\d{1,2}:\\d{2}(?::\\d{2})?\\b", " ");
+        Matcher fallback = Pattern.compile("\\b(\\d+)\\b").matcher(cleaned);
         if (fallback.find()) {
             try {
                 return Integer.parseInt(fallback.group(1));

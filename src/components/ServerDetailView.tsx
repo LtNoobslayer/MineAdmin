@@ -46,6 +46,7 @@ import {
   translateConsoleCommand,
   commandNeedsWorldContext,
   getNormalizedWorlds,
+  parseMinecraftVersion,
   versionAtLeast,
   DEFAULT_WORLD_NAMES,
 } from '../utils/commandAutocomplete';
@@ -225,13 +226,19 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     });
 
   // Fetch live state for BOTH sandbox and live servers
-  const fetchServerDetails = async () => {
+  const fetchServerDetails = async (options?: { includeTime?: boolean }) => {
     try {
       setIsSyncingLive(true);
       let effectivePassword = server.rconPassword || '';
       if (isEncryptedSecret(effectivePassword)) {
         effectivePassword = await decryptSecret(effectivePassword);
       }
+
+      const currentVersion = parseMinecraftVersion(
+        status?.version,
+        status?.protocol,
+        server.minecraftVersion
+      );
 
       const data = await safePostApi<any>('/api/minecraft/live-sync', {
         serverId: server.id,
@@ -241,6 +248,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         rconPort: server.rconPort,
         rconPassword: effectivePassword,
         isSandbox: server.isSandbox,
+        includeTime: Boolean(options?.includeTime),
+        activeWorld,
+        is26Plus: versionAtLeast(currentVersion, '26.1'),
       });
 
       if (data && data.resolvedHost && (data.resolvedHost !== server.activeHost || data.activeRoute !== server.activeRoute)) {
@@ -270,12 +280,31 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     }
   };
 
+  const prevTabRef = useRef<string>(activeTab);
+  const isFirstSyncRef = useRef<boolean>(true);
+
   useEffect(() => {
+    isFirstSyncRef.current = true;
+    prevTabRef.current = activeTab;
     setSandboxData((prev) => ({ ...prev, daylightRule: null }));
-    fetchServerDetails();
-    const interval = setInterval(fetchServerDetails, 4000);
+    fetchServerDetails({ includeTime: activeTab === 'overview' });
+    const interval = setInterval(() => {
+      fetchServerDetails({ includeTime: false });
+    }, 4000);
     return () => clearInterval(interval);
   }, [server.id, server.isSandbox, server.host, server.privateHost, server.rconPort]);
+
+  useEffect(() => {
+    if (isFirstSyncRef.current) {
+      isFirstSyncRef.current = false;
+      prevTabRef.current = activeTab;
+      return;
+    }
+    if (activeTab === 'overview' && prevTabRef.current !== 'overview') {
+      fetchServerDetails({ includeTime: true });
+    }
+    prevTabRef.current = activeTab;
+  }, [activeTab]);
 
   // Execute command and immediately append command & response to the active console logs
   const executeAndLog = async (cmd: string) => {
@@ -316,8 +345,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       }));
     }
 
-    // Refresh state shortly after command runs
-    setTimeout(fetchServerDetails, 600);
+    // Refresh state shortly after command runs; only re-fetch time when a /time command ran
+    const isTimeCommand = /^\/?(?:execute\b.*\brun\s+)?time\b/i.test(cleanCmd);
+    setTimeout(() => fetchServerDetails({ includeTime: isTimeCommand }), 600);
   };
 
   // Auto-scroll terminal
@@ -577,7 +607,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             <button
               onClick={() => {
                 onRefresh();
-                fetchServerDetails();
+                fetchServerDetails({ includeTime: true });
               }}
               disabled={isRefreshing}
               className={`p-2.5 shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition-colors border border-slate-700 ${
@@ -807,21 +837,21 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
-                        onClick={() => executeAndLog(prepareWorldAwareCommand('/weather clear').command)}
+                        onClick={() => executeAndLog(`/weather ${activeWorld} clear`)}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                         title="Set clear weather"
                       >
                         Clear
                       </button>
                       <button
-                        onClick={() => executeAndLog(prepareWorldAwareCommand('/weather rain').command)}
+                        onClick={() => executeAndLog(`/weather ${activeWorld} rain`)}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                         title="Set rain"
                       >
                         Rain
                       </button>
                       <button
-                        onClick={() => executeAndLog(prepareWorldAwareCommand('/weather thunder').command)}
+                        onClick={() => executeAndLog(`/weather ${activeWorld} thunder`)}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                         title="Set thunderstorm"
                       >
@@ -830,7 +860,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     </div>
                   </div>
 
-                  {/* World Time - Real daytime ticks */}
+                  {/* World Time - Real daytime ticks (fetched once on metrics entry or manual refresh) */}
                   <div className="flex items-center justify-between p-3 bg-slate-950 rounded-xl text-xs">
                     <div>
                       <span className="text-slate-400 block mb-0.5">World Time</span>
@@ -839,18 +869,18 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                           {effectiveTimeOfDay || 'Daytime'} ({effectiveTimeTicks} ticks)
                         </span>
                       ) : (
-                        <span className="text-slate-500 text-[11px]">Unpolled · Quick Actions Available</span>
+                        <span className="text-slate-500 text-[11px]">Tap refresh to sync · Quick Actions Available</span>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
-                        onClick={() => executeAndLog(prepareWorldAwareCommand('/time set day').command)}
+                        onClick={() => executeAndLog(`/time set day ${activeWorld}`)}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                       >
                         Set Day
                       </button>
                       <button
-                        onClick={() => executeAndLog(prepareWorldAwareCommand('/time set night').command)}
+                        onClick={() => executeAndLog(`/time set night ${activeWorld}`)}
                         className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
                       >
                         Set Night
@@ -1529,13 +1559,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 },
                 {
                   label: 'Clear Skies (Sun)',
-                  cmd: '/weather clear',
+                  cmd: `/weather ${activeWorld} clear`,
                   desc: 'Set weather to sunny without rain',
                   destructive: false,
                 },
                 {
                   label: 'Morning Sunrise',
-                  cmd: '/time set day',
+                  cmd: `/time set day ${activeWorld}`,
                   desc: 'Fast forward clock to daybreak (1000 ticks)',
                   destructive: false,
                 },
@@ -1546,7 +1576,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   destructive: false,
                 },
               ].map((macro, idx) => {
-                const effectiveCmd = prepareWorldAwareCommand(macro.cmd).command;
+                const effectiveCmd = macro.cmd;
                 return (
                   <div
                     key={idx}

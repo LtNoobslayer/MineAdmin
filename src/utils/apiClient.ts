@@ -27,6 +27,9 @@ export interface MinecraftRconPluginInterface {
     port: number;
     rconPort: number;
     rconPassword?: string;
+    includeTime?: boolean;
+    activeWorld?: string;
+    is26Plus?: boolean;
   }): Promise<any>;
   clearLogs(options: { serverId: string }): Promise<{ success: boolean }>;
   exportConfigFile(options: {
@@ -284,8 +287,24 @@ function processClientSandboxCommand(command: string) {
       output = `There are ${localSandboxState.players.length} of a max of ${localSandboxState.playersMax} players online: ${localSandboxState.players.map((p) => p.username).join(', ')}`;
       break;
     case 'time': {
-      // Handle `/time <action> [val] [world]` as well as `/time of <clock> <action> [val]`
-      const hasOf = parts[1]?.toLowerCase() === 'of';
+      // Handle bare `/time` (all dimensions), `/time <world>`, `/time <action> [val] [world]`, and `/time of <clock> <action> [val]`
+      if (parts.length === 1) {
+        output = [
+          `world: ${localSandboxState.timeTicks} ticks (${localSandboxState.timeOfDay})`,
+          `world_nether: ${localSandboxState.timeTicks} ticks (${localSandboxState.timeOfDay})`,
+          `world_the_end: ${localSandboxState.timeTicks} ticks (${localSandboxState.timeOfDay})`,
+        ].join('\n');
+        break;
+      }
+
+      const subArg = parts[1]?.toLowerCase();
+      const timeActions = new Set(['set', 'add', 'query', 'pause', 'resume', 'rate', 'of']);
+      if (parts.length === 2 && !timeActions.has(subArg)) {
+        output = `The current time in ${parts[1]} is ${localSandboxState.timeTicks} ticks (${localSandboxState.timeOfDay})`;
+        break;
+      }
+
+      const hasOf = subArg === 'of';
       const action = (hasOf ? parts[3] : parts[1])?.toLowerCase();
       const hasTrailingVal = action === 'set' || action === 'add' || action === 'query' || action === 'rate';
       const val = (hasOf ? parts[4] : hasTrailingVal ? parts[2] : undefined)?.toLowerCase() || 'day';
@@ -310,12 +329,16 @@ function processClientSandboxCommand(command: string) {
       break;
     }
     case 'weather': {
-      const w = parts[1]?.toLowerCase() || 'clear';
-      if (['clear', 'rain', 'thunder'].includes(w)) {
+      const validWeather = new Set(['clear', 'rain', 'thunder']);
+      const arg1 = parts[1]?.toLowerCase() || '';
+      const arg2 = parts[2]?.toLowerCase() || '';
+      const w = validWeather.has(arg1) ? arg1 : validWeather.has(arg2) ? arg2 : '';
+      const worldNote = !validWeather.has(arg1) && parts[1] ? ` in ${parts[1]}` : '';
+      if (w) {
         localSandboxState.weather = w as any;
-        output = `Set the weather to ${w}`;
+        output = `Set the weather to ${w}${worldNote}`;
       } else {
-        output = 'Usage: /weather <clear|rain|thunder>';
+        output = 'Usage: /weather [world] <clear|rain|thunder>';
       }
       break;
     }
@@ -489,8 +512,12 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
         logs: [...localSandboxState.logs],
         worldSpawn: localSandboxState.worldSpawn,
         tps: localSandboxState.tps,
-        timeTicks: localSandboxState.timeTicks,
-        timeOfDay: localSandboxState.timeOfDay,
+        ...(payload.includeTime
+          ? {
+              timeTicks: localSandboxState.timeTicks,
+              timeOfDay: localSandboxState.timeOfDay,
+            }
+          : {}),
       } as unknown as T;
     }
   }
@@ -576,6 +603,9 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
         port: gamePort,
         rconPort,
         rconPassword: payload.rconPassword ? String(payload.rconPassword) : '',
+        includeTime: Boolean(payload.includeTime),
+        activeWorld: payload.activeWorld ? String(payload.activeWorld) : undefined,
+        is26Plus: Boolean(payload.is26Plus),
       });
 
       if (res?.rconConnected) {
@@ -592,6 +622,9 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
             port: gamePort,
             rconPort,
             rconPassword: payload.rconPassword ? String(payload.rconPassword) : '',
+            includeTime: Boolean(payload.includeTime),
+            activeWorld: payload.activeWorld ? String(payload.activeWorld) : undefined,
+            is26Plus: Boolean(payload.is26Plus),
           });
           if (altRes?.rconConnected || (Array.isArray(altRes?.players) && altRes.players.length > 0)) {
             if (serverId) sessionHostMap.set(serverId, alternate);
