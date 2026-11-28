@@ -29,6 +29,9 @@ export interface MinecraftRconPluginInterface {
     rconPassword?: string;
     includeTime?: boolean;
     includePlayers?: boolean;
+    includeTps?: boolean;
+    includeWhitelist?: boolean;
+    includeGamerule?: boolean;
     activeWorld?: string;
     is26Plus?: boolean;
   }): Promise<any>;
@@ -506,13 +509,21 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
     if (endpoint.includes('/live-sync')) {
       return {
         ...(payload.includePlayers ? { players: [...localSandboxState.players] } : {}),
-        whitelist: [...localSandboxState.whitelist],
-        whitelistEnabled: localSandboxState.whitelistEnabled,
-        daylightCycle: localSandboxState.daylightCycle,
-        daylightRule: 'doDaylightCycle',
+        ...(payload.includeWhitelist
+          ? {
+              whitelist: [...localSandboxState.whitelist],
+              whitelistEnabled: localSandboxState.whitelistEnabled,
+            }
+          : {}),
+        ...(payload.includeGamerule
+          ? {
+              daylightCycle: localSandboxState.daylightCycle,
+              daylightRule: 'doDaylightCycle',
+            }
+          : {}),
         logs: [...localSandboxState.logs],
         worldSpawn: localSandboxState.worldSpawn,
-        tps: localSandboxState.tps,
+        ...(payload.includeTps ? { tps: localSandboxState.tps } : {}),
         ...(payload.includeTime
           ? {
               timeTicks: localSandboxState.timeTicks,
@@ -606,6 +617,9 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
         rconPassword: payload.rconPassword ? String(payload.rconPassword) : '',
         includeTime: Boolean(payload.includeTime),
         includePlayers: Boolean(payload.includePlayers),
+        includeTps: Boolean(payload.includeTps),
+        includeWhitelist: Boolean(payload.includeWhitelist),
+        includeGamerule: Boolean(payload.includeGamerule),
         activeWorld: payload.activeWorld ? String(payload.activeWorld) : undefined,
         is26Plus: Boolean(payload.is26Plus),
       });
@@ -626,6 +640,9 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
             rconPassword: payload.rconPassword ? String(payload.rconPassword) : '',
             includeTime: Boolean(payload.includeTime),
             includePlayers: Boolean(payload.includePlayers),
+            includeTps: Boolean(payload.includeTps),
+            includeWhitelist: Boolean(payload.includeWhitelist),
+            includeGamerule: Boolean(payload.includeGamerule),
             activeWorld: payload.activeWorld ? String(payload.activeWorld) : undefined,
             is26Plus: Boolean(payload.is26Plus),
           });

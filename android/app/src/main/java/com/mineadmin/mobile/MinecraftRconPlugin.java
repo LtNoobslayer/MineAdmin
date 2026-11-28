@@ -192,6 +192,10 @@ public class MinecraftRconPlugin extends Plugin {
         final String rconPassword = call.getString("rconPassword", "");
         final boolean includeTime = Boolean.TRUE.equals(call.getBoolean("includeTime", false));
         final boolean includePlayers = Boolean.TRUE.equals(call.getBoolean("includePlayers", false));
+        final boolean includeTps = Boolean.TRUE.equals(call.getBoolean("includeTps", false));
+        final boolean includeWhitelist = Boolean.TRUE.equals(call.getBoolean("includeWhitelist", false));
+        final boolean includeGamerule = Boolean.TRUE.equals(call.getBoolean("includeGamerule", false));
+        final boolean needsRconQuery = includeTime || includePlayers || includeTps || includeWhitelist || includeGamerule;
         final String requestedWorld = trimOrEmpty(call.getString("activeWorld"));
         final String targetWorld = requestedWorld.isEmpty() ? "world" : requestedWorld;
         final boolean is26Plus = Boolean.TRUE.equals(call.getBoolean("is26Plus", false));
@@ -219,7 +223,9 @@ public class MinecraftRconPlugin extends Plugin {
             Boolean daylightCycle = null;
             String daylightRule = null;
 
-            if (rconPassword != null && !rconPassword.isEmpty()) {
+            if (!needsRconQuery) {
+                rconConnected = true;
+            } else if (rconPassword != null && !rconPassword.isEmpty()) {
                 try (RconSession session = new RconSession(host, rconPort, rconPassword)) {
                     rconConnected = true;
                     // 1. Query online players via /list only when requested (launch/focus, drill down, players tab, or manual sync)
@@ -236,34 +242,38 @@ public class MinecraftRconPlugin extends Plugin {
                         playersSynced = true;
                     }
 
-                    // 2. Query whitelist via /whitelist list
-                    try {
-                        String wlOut = stripSectionCodes(session.sendCommand("whitelist list"));
-                        List<String> wlNames = parseWhitelistOutput(wlOut);
-                        for (String name : wlNames) {
-                            whitelistArr.put(name);
+                    // 2. Query whitelist via /whitelist list only when requested (whitelist tab / manual sync)
+                    if (includeWhitelist) {
+                        try {
+                            String wlOut = stripSectionCodes(session.sendCommand("whitelist list"));
+                            List<String> wlNames = parseWhitelistOutput(wlOut);
+                            for (String name : wlNames) {
+                                whitelistArr.put(name);
+                            }
+                            whitelistSynced = true;
+                        } catch (Exception ignored) {
                         }
-                        whitelistSynced = true;
-                    } catch (Exception ignored) {
                     }
 
-                    // 3. Query TPS across Paper/Spigot, Forge, NeoForge, and Vanilla /tick query
-                    try {
-                        String tpsOut = stripSectionCodes(session.sendCommand("tps"));
-                        tpsValue = parseTpsOutput(tpsOut);
-                        if (tpsValue == null) {
-                            String forgeOut = stripSectionCodes(session.sendCommand("forge tps"));
-                            tpsValue = parseForgeTpsOutput(forgeOut);
+                    // 3. Query TPS across Paper/Spigot, Forge, NeoForge, and Vanilla /tick query only when requested
+                    if (includeTps) {
+                        try {
+                            String tpsOut = stripSectionCodes(session.sendCommand("tps"));
+                            tpsValue = parseTpsOutput(tpsOut);
+                            if (tpsValue == null) {
+                                String forgeOut = stripSectionCodes(session.sendCommand("forge tps"));
+                                tpsValue = parseForgeTpsOutput(forgeOut);
+                            }
+                            if (tpsValue == null) {
+                                String neoOut = stripSectionCodes(session.sendCommand("neoforge tps"));
+                                tpsValue = parseForgeTpsOutput(neoOut);
+                            }
+                            if (tpsValue == null) {
+                                String tickOut = stripSectionCodes(session.sendCommand("tick query"));
+                                tpsValue = parseTickQueryTpsOutput(tickOut);
+                            }
+                        } catch (Exception ignored) {
                         }
-                        if (tpsValue == null) {
-                            String neoOut = stripSectionCodes(session.sendCommand("neoforge tps"));
-                            tpsValue = parseForgeTpsOutput(neoOut);
-                        }
-                        if (tpsValue == null) {
-                            String tickOut = stripSectionCodes(session.sendCommand("tick query"));
-                            tpsValue = parseTickQueryTpsOutput(tickOut);
-                        }
-                    } catch (Exception ignored) {
                     }
 
                     // 4. Query world daytime ticks only when requested (metrics page entry / explicit user refresh)
@@ -295,27 +305,29 @@ public class MinecraftRconPlugin extends Plugin {
                         }
                     }
 
-                    // 5. Query daylight gamerule (legacy doDaylightCycle or 1.21.11+/26.x advance_time)
-                    try {
-                        String dcOut = stripSectionCodes(session.sendCommand("gamerule doDaylightCycle"));
-                        daylightCycle = parseGameruleBoolean(dcOut);
-                        if (daylightCycle != null) {
-                            daylightRule = "doDaylightCycle";
-                        } else {
-                            String atOut = stripSectionCodes(session.sendCommand("gamerule advance_time"));
-                            daylightCycle = parseGameruleBoolean(atOut);
+                    // 5. Query daylight gamerule only when requested (macros tab / manual sync)
+                    if (includeGamerule) {
+                        try {
+                            String dcOut = stripSectionCodes(session.sendCommand("gamerule doDaylightCycle"));
+                            daylightCycle = parseGameruleBoolean(dcOut);
                             if (daylightCycle != null) {
-                                daylightRule = "advance_time";
+                                daylightRule = "doDaylightCycle";
                             } else {
-                                // Check whether advance_time or doDaylightCycle is registered on 26.x
-                                String atNamespacedOut = stripSectionCodes(session.sendCommand("gamerule minecraft:advance_time"));
-                                daylightCycle = parseGameruleBoolean(atNamespacedOut);
+                                String atOut = stripSectionCodes(session.sendCommand("gamerule advance_time"));
+                                daylightCycle = parseGameruleBoolean(atOut);
                                 if (daylightCycle != null) {
                                     daylightRule = "advance_time";
+                                } else {
+                                    // Check whether advance_time or doDaylightCycle is registered on 26.x
+                                    String atNamespacedOut = stripSectionCodes(session.sendCommand("gamerule minecraft:advance_time"));
+                                    daylightCycle = parseGameruleBoolean(atNamespacedOut);
+                                    if (daylightCycle != null) {
+                                        daylightRule = "advance_time";
+                                    }
                                 }
                             }
+                        } catch (Exception ignored) {
                         }
-                    } catch (Exception ignored) {
                     }
                 } catch (Exception e) {
                     String errMsg = e.getMessage() != null ? e.getMessage().toLowerCase(Locale.ROOT) : "";

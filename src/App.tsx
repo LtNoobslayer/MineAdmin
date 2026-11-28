@@ -73,6 +73,11 @@ export default function App() {
 
   // Refreshing indicator per server
   const [refreshingServers, setRefreshingServers] = useState<Record<string, boolean>>({});
+  const [lastExecutedCommand, setLastExecutedCommand] = useState<{
+    serverId: string;
+    command: string;
+    ts: number;
+  } | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
@@ -310,6 +315,7 @@ export default function App() {
           return prev;
         });
 
+        setLastExecutedCommand({ serverId: selectedServer.id, command, ts: Date.now() });
         showFeedback(`Command executed: ${command}`);
         return data.response;
       } else {
@@ -599,6 +605,7 @@ export default function App() {
             onUpdateServerMetadata={handleUpdateServerMetadata}
             onRouteResolved={updateServerRoute}
             destructiveGuardEnabled={destructiveGuardEnabled}
+            lastExecutedCommand={lastExecutedCommand}
             isRefreshing={refreshingServers[selectedServer.id]}
           />
         ) : (

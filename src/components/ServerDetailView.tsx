@@ -67,6 +67,7 @@ interface ServerDetailViewProps {
   onUpdateServerMetadata?: (updatedServer: MinecraftServer) => void;
   onRouteResolved?: (serverId: string, resolvedHost: string, activeRoute?: 'private' | 'public') => void;
   destructiveGuardEnabled?: boolean;
+  lastExecutedCommand?: { serverId: string; command: string; ts: number } | null;
   isRefreshing?: boolean;
 }
 
@@ -83,6 +84,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   onUpdateServerMetadata,
   onRouteResolved,
   destructiveGuardEnabled = true,
+  lastExecutedCommand,
   isRefreshing,
 }) => {
   const [activeTab, setActiveTab] = useState(defaultTab);
@@ -225,8 +227,14 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       worlds: designatedWorlds,
     });
 
-  // Fetch live state for BOTH sandbox and live servers
-  const fetchServerDetails = async (options?: { includeTime?: boolean; includePlayers?: boolean }) => {
+  // Fetch live state for BOTH sandbox and live servers (strictly event-driven, zero continuous polling)
+  const fetchServerDetails = async (options?: {
+    includeTime?: boolean;
+    includePlayers?: boolean;
+    includeTps?: boolean;
+    includeWhitelist?: boolean;
+    includeGamerule?: boolean;
+  }) => {
     try {
       setIsSyncingLive(true);
       let effectivePassword = server.rconPassword || '';
@@ -250,6 +258,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         isSandbox: server.isSandbox,
         includeTime: Boolean(options?.includeTime),
         includePlayers: Boolean(options?.includePlayers),
+        includeTps: Boolean(options?.includeTps),
+        includeWhitelist: Boolean(options?.includeWhitelist),
+        includeGamerule: Boolean(options?.includeGamerule),
         activeWorld,
         is26Plus: versionAtLeast(currentVersion, '26.1'),
       });
@@ -290,24 +301,29 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
     isFirstSyncRef.current = true;
     prevTabRef.current = activeTab;
     setSandboxData((prev) => ({ ...prev, daylightRule: null }));
-    fetchServerDetails({ includeTime: activeTab === 'overview', includePlayers: true });
-
-    const interval = setInterval(() => {
-      fetchServerDetails({ includeTime: false, includePlayers: false });
-    }, 4000);
+    fetchServerDetails({
+      includeTime: activeTab === 'overview',
+      includePlayers: true,
+      includeTps: true,
+      includeWhitelist: activeTab === 'whitelist',
+      includeGamerule: activeTab === 'macros',
+    });
 
     const handleFocusSync = () => {
       if (document.visibilityState === 'visible') {
+        const tab = activeTabRef.current;
         fetchServerDetails({
-          includeTime: activeTabRef.current === 'overview',
+          includeTime: tab === 'overview',
           includePlayers: true,
+          includeTps: true,
+          includeWhitelist: tab === 'whitelist',
+          includeGamerule: tab === 'macros',
         });
       }
     };
     document.addEventListener('visibilitychange', handleFocusSync);
 
     return () => {
-      clearInterval(interval);
       document.removeEventListener('visibilitychange', handleFocusSync);
     };
   }, [server.id, server.isSandbox, server.host, server.privateHost, server.rconPort]);
@@ -318,16 +334,40 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       prevTabRef.current = activeTab;
       return;
     }
-    const enteredOverview = activeTab === 'overview' && prevTabRef.current !== 'overview';
-    const enteredPlayers = activeTab === 'players' && prevTabRef.current !== 'players';
-    if (enteredOverview || enteredPlayers) {
-      fetchServerDetails({
-        includeTime: enteredOverview,
-        includePlayers: enteredPlayers,
-      });
-    }
+    const prev = prevTabRef.current;
     prevTabRef.current = activeTab;
+    if (activeTab === prev) return;
+
+    fetchServerDetails({
+      includeTime: activeTab === 'overview',
+      includeTps: activeTab === 'overview',
+      includePlayers: activeTab === 'players',
+      includeGamerule: activeTab === 'macros',
+      includeWhitelist: activeTab === 'whitelist',
+    });
   }, [activeTab]);
+
+  useEffect(() => {
+    if (!lastExecutedCommand || lastExecutedCommand.serverId !== server.id) return;
+    const cleanCmd = lastExecutedCommand.command.trim();
+    const isTimeCommand = /^\/?(?:execute\b.*\brun\s+)?time\b/i.test(cleanCmd);
+    const isPlayerCommand = /^\/?(?:execute\b.*\brun\s+)?(?:list|kick|ban|ban-ip|pardon|op|deop|gamemode|effect|kill)\b/i.test(cleanCmd);
+    const isWhitelistCommand = /^\/?(?:execute\b.*\brun\s+)?whitelist\b/i.test(cleanCmd);
+    const isGameruleCommand = /^\/?(?:execute\b.*\brun\s+)?gamerule\b/i.test(cleanCmd);
+    const isTpsCommand = /^\/?(?:tps|forge\s+tps|neoforge\s+tps|tick\s+query)\b/i.test(cleanCmd);
+
+    const timer = window.setTimeout(() => {
+      fetchServerDetails({
+        includeTime: isTimeCommand,
+        includePlayers: isPlayerCommand,
+        includeWhitelist: isWhitelistCommand,
+        includeGamerule: isGameruleCommand,
+        includeTps: isTpsCommand,
+      });
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [lastExecutedCommand, server.id]);
 
   // Execute command and immediately append command & response to the active console logs
   const executeAndLog = async (cmd: string) => {
@@ -367,11 +407,6 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         ],
       }));
     }
-
-    // Refresh state shortly after command runs; only re-fetch time/players on matching commands
-    const isTimeCommand = /^\/?(?:execute\b.*\brun\s+)?time\b/i.test(cleanCmd);
-    const isPlayerCommand = /^\/?(?:execute\b.*\brun\s+)?(?:list|kick|ban|ban-ip|pardon|op|deop|gamemode|effect|kill)\b/i.test(cleanCmd);
-    setTimeout(() => fetchServerDetails({ includeTime: isTimeCommand, includePlayers: isPlayerCommand }), 600);
   };
 
   // Auto-scroll terminal
@@ -631,7 +666,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             <button
               onClick={() => {
                 onRefresh();
-                fetchServerDetails({ includeTime: true, includePlayers: true });
+                fetchServerDetails({
+                  includeTime: true,
+                  includePlayers: true,
+                  includeTps: true,
+                  includeWhitelist: true,
+                  includeGamerule: true,
+                });
               }}
               disabled={isRefreshing}
               className={`p-2.5 shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition-colors border border-slate-700 ${
@@ -1759,10 +1800,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  executeAndLog('/whitelist list');
-                  fetchServerDetails();
-                }}
+                onClick={() => fetchServerDetails({ includeWhitelist: true })}
                 className="py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-colors border border-slate-700"
                 title="Query /whitelist list over RCON"
               >
@@ -1839,10 +1877,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     <p>No whitelisted accounts recorded yet.</p>
                     <button
                       type="button"
-                      onClick={() => {
-                        executeAndLog('/whitelist list');
-                        fetchServerDetails();
-                      }}
+                      onClick={() => fetchServerDetails({ includeWhitelist: true })}
                       className="py-1 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs inline-flex items-center gap-1.5"
                     >
                       <RefreshCw className="w-3 h-3" />
