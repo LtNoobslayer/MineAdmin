@@ -62,6 +62,7 @@ export default function App() {
   const [isAddServerOpen, setIsAddServerOpen] = useState(false);
   const [editingServer, setEditingServer] = useState<MinecraftServer | null>(null);
   const [selectedPlayer, setSelectedPlayer] = useState<ConnectedPlayer | null>(null);
+  const [inspectingPlayer, setInspectingPlayer] = useState(false);
   const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);
 
   // Destructive Confirmation
@@ -78,8 +79,14 @@ export default function App() {
     command: string;
     ts: number;
   } | null>(null);
+  const [lastInspectedPlayer, setLastInspectedPlayer] = useState<{
+    serverId: string;
+    player: Partial<ConnectedPlayer> & { username: string };
+    ts: number;
+  } | null>(null);
   const [actionFeedback, setActionFeedback] = useState<string | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
+  const inspectRequestIdRef = useRef(0);
 
   const backStateRef = useRef({
     isVaultLocked: false,
@@ -264,6 +271,88 @@ export default function App() {
     }
   };
 
+  // One-time player telemetry inspection via /data get entity (triggered on drilldown or manual modal refresh)
+  const handleInspectPlayer = async (player: ConnectedPlayer, server: MinecraftServer) => {
+    const reqId = ++inspectRequestIdRef.current;
+
+    if (!server.isSandbox && !server.rconPassword) {
+      setInspectingPlayer(false);
+      return;
+    }
+
+    setInspectingPlayer(true);
+    try {
+      let effectivePassword = server.rconPassword || '';
+      if (isEncryptedSecret(effectivePassword)) {
+        effectivePassword = await decryptSecret(effectivePassword);
+      }
+
+      if (!server.isSandbox && !effectivePassword) {
+        return;
+      }
+
+      const data = await safePostApi<any>('/api/minecraft/inspect-player', {
+        serverId: server.id,
+        host: server.host,
+        privateHost: server.privateHost,
+        gamePort: server.port,
+        port: server.rconPort,
+        password: effectivePassword,
+        username: player.username,
+        isSandbox: server.isSandbox,
+      });
+
+      if (reqId !== inspectRequestIdRef.current) return;
+
+      if (data?.resolvedHost) {
+        updateServerRoute(server.id, data.resolvedHost, data.activeRoute);
+      }
+
+      if (data?.success && data.player && typeof data.player === 'object') {
+        const inspected = data.player as Partial<ConnectedPlayer>;
+        const updates: Partial<ConnectedPlayer> = {};
+        if (inspected.gamemode !== undefined) updates.gamemode = inspected.gamemode;
+        if (inspected.coordinates !== undefined) updates.coordinates = inspected.coordinates;
+        if (inspected.dimension !== undefined) updates.dimension = inspected.dimension;
+        if (inspected.health !== undefined) updates.health = inspected.health;
+        if (inspected.food !== undefined) updates.food = inspected.food;
+        if (inspected.ping !== undefined) updates.ping = inspected.ping;
+        if (inspected.isOp !== undefined) updates.isOp = inspected.isOp;
+
+        if (Object.keys(updates).length > 0) {
+          setSelectedPlayer((prev) =>
+            prev && prev.username.toLowerCase() === player.username.toLowerCase()
+              ? { ...prev, ...updates }
+              : prev
+          );
+          setLastInspectedPlayer({
+            serverId: server.id,
+            player: { username: player.username, ...updates },
+            ts: Date.now(),
+          });
+        }
+      }
+    } catch (err) {
+      console.error('Failed to inspect player via RCON', err);
+    } finally {
+      if (reqId === inspectRequestIdRef.current) {
+        setInspectingPlayer(false);
+      }
+    }
+  };
+
+  const inspectedPlayerName = selectedPlayer?.username;
+  const inspectedServerId = selectedServer?.id;
+
+  useEffect(() => {
+    if (!inspectedPlayerName || !inspectedServerId || !selectedPlayer || !selectedServer) {
+      inspectRequestIdRef.current += 1;
+      setInspectingPlayer(false);
+      return;
+    }
+    handleInspectPlayer(selectedPlayer, selectedServer);
+  }, [inspectedPlayerName, inspectedServerId]);
+
   // Execute RCON Command
   const handleExecuteCommand = async (command: string): Promise<string | void> => {
     if (!selectedServer) return;
@@ -291,29 +380,54 @@ export default function App() {
 
       if (data && data.success) {
         const cleanCmd = command.trim().replace(/^\/+/, '');
-        const gmMatch = cleanCmd.match(/^gamemode\s+(survival|creative|adventure|spectator)\s+(\S+)/i);
-        const opMatch = cleanCmd.match(/^(op|deop)\s+(\S+)/i);
-        const effMatch = cleanCmd.match(/^effect\s+give\s+(\S+)\s+(\S+)/i);
+        const effectiveCleanCmd = cleanCmd.replace(/^execute\b.*?\brun\s+/i, '');
+        const gmMatch = effectiveCleanCmd.match(/^gamemode\s+(survival|creative|adventure|spectator)\s+(\S+)/i);
+        const opMatch = effectiveCleanCmd.match(/^(op|deop)\s+(\S+)/i);
+        const effMatch = effectiveCleanCmd.match(/^effect\s+give\s+(\S+)\s+(\S+)/i);
+        const tpMatch = effectiveCleanCmd.match(/^tp\s+(\S+)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)/i);
 
-        setSelectedPlayer((prev) => {
-          if (!prev) return prev;
-          const uname = prev.username.toLowerCase();
-          if (gmMatch && gmMatch[2].toLowerCase() === uname) {
-            return { ...prev, gamemode: gmMatch[1].toLowerCase() as ConnectedPlayer['gamemode'] };
-          }
-          if (opMatch && opMatch[2].toLowerCase() === uname) {
-            return { ...prev, isOp: opMatch[1].toLowerCase() === 'op' };
-          }
-          if (effMatch && effMatch[1].toLowerCase() === uname) {
-            const eff = effMatch[2].toLowerCase();
-            return {
-              ...prev,
-              health: eff.includes('instant_health') && prev.health !== undefined ? 20 : prev.health,
-              food: eff.includes('saturation') && prev.food !== undefined ? 20 : prev.food,
+        let optimisticTarget: string | null = null;
+        let optimisticPatch: Partial<ConnectedPlayer> | null = null;
+        if (gmMatch) {
+          optimisticTarget = gmMatch[2];
+          optimisticPatch = { gamemode: gmMatch[1].toLowerCase() as ConnectedPlayer['gamemode'] };
+        } else if (opMatch) {
+          optimisticTarget = opMatch[2];
+          optimisticPatch = { isOp: opMatch[1].toLowerCase() === 'op' };
+        } else if (effMatch) {
+          const eff = effMatch[2].toLowerCase();
+          if (eff.includes('instant_health') || eff.includes('saturation')) {
+            optimisticTarget = effMatch[1];
+            optimisticPatch = {
+              ...(eff.includes('instant_health') ? { health: 20 } : {}),
+              ...(eff.includes('saturation') ? { food: 20 } : {}),
             };
           }
-          return prev;
-        });
+        } else if (tpMatch) {
+          optimisticTarget = tpMatch[1];
+          optimisticPatch = {
+            coordinates: {
+              x: Math.round(Number(tpMatch[2])),
+              y: Math.round(Number(tpMatch[3])),
+              z: Math.round(Number(tpMatch[4])),
+            },
+          };
+        }
+
+        if (optimisticTarget && optimisticPatch) {
+          const targetLower = optimisticTarget.toLowerCase();
+          const patch = optimisticPatch;
+          setSelectedPlayer((prev) =>
+            prev && prev.username.toLowerCase() === targetLower
+              ? { ...prev, ...patch }
+              : prev
+          );
+          setLastInspectedPlayer({
+            serverId: selectedServer.id,
+            player: { username: optimisticTarget, ...patch },
+            ts: Date.now(),
+          });
+        }
 
         setLastExecutedCommand({ serverId: selectedServer.id, command, ts: Date.now() });
         showFeedback(`Command executed: ${command}`);
@@ -606,6 +720,7 @@ export default function App() {
             onRouteResolved={updateServerRoute}
             destructiveGuardEnabled={destructiveGuardEnabled}
             lastExecutedCommand={lastExecutedCommand}
+            lastInspectedPlayer={lastInspectedPlayer}
             isRefreshing={refreshingServers[selectedServer.id]}
           />
         ) : (
@@ -726,6 +841,12 @@ export default function App() {
           player={selectedPlayer}
           worldSpawn={selectedServer?.worldSpawn || selectedServer?.cachedStatus?.worldSpawn}
           onClose={() => setSelectedPlayer(null)}
+          onRefresh={() => {
+            if (selectedPlayer && selectedServer) {
+              handleInspectPlayer(selectedPlayer, selectedServer);
+            }
+          }}
+          isRefreshing={inspectingPlayer}
           onExecuteCommand={(cmd) => {
             handleTriggerDestructiveCommand(cmd);
           }}

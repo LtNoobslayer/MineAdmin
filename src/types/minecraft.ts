@@ -57,7 +57,7 @@ export interface ConnectedPlayer {
   ping?: number;
   gamemode?: 'survival' | 'creative' | 'adventure' | 'spectator';
   isOp?: boolean;
-  dimension?: 'overworld' | 'the_nether' | 'the_end';
+  dimension?: 'overworld' | 'the_nether' | 'the_end' | (string & {});
   coordinates?: { x: number; y: number; z: number };
   health?: number; // 0 to 20
   food?: number;   // 0 to 20

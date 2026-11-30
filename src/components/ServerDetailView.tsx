@@ -68,6 +68,11 @@ interface ServerDetailViewProps {
   onRouteResolved?: (serverId: string, resolvedHost: string, activeRoute?: 'private' | 'public') => void;
   destructiveGuardEnabled?: boolean;
   lastExecutedCommand?: { serverId: string; command: string; ts: number } | null;
+  lastInspectedPlayer?: {
+    serverId: string;
+    player: Partial<ConnectedPlayer> & { username: string };
+    ts: number;
+  } | null;
   isRefreshing?: boolean;
 }
 
@@ -85,6 +90,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   onRouteResolved,
   destructiveGuardEnabled = true,
   lastExecutedCommand,
+  lastInspectedPlayer,
   isRefreshing,
 }) => {
   const [activeTab, setActiveTab] = useState(defaultTab);
@@ -270,20 +276,43 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       }
 
       if (data && !data.error) {
-        setSandboxData((prev) => ({
-          players: Array.isArray(data.players) ? data.players : prev.players,
-          whitelist: Array.isArray(data.whitelist) ? data.whitelist : prev.whitelist,
-          whitelistEnabled: data.whitelistEnabled !== undefined ? data.whitelistEnabled : prev.whitelistEnabled,
-          daylightCycle: data.daylightCycle !== undefined ? data.daylightCycle : prev.daylightCycle,
-          daylightRule: data.daylightRule === 'advance_time' || data.daylightRule === 'doDaylightCycle'
-            ? data.daylightRule
-            : prev.daylightRule,
-          logs: Array.isArray(data.logs) && data.logs.length > 0 ? data.logs : prev.logs,
-          worldSpawn: data.worldSpawn !== undefined ? data.worldSpawn : prev.worldSpawn,
-          tps: data.tps !== undefined ? data.tps : prev.tps,
-          timeTicks: data.timeTicks !== undefined ? data.timeTicks : prev.timeTicks,
-          timeOfDay: data.timeOfDay !== undefined ? data.timeOfDay : prev.timeOfDay,
-        }));
+        setSandboxData((prev) => {
+          const prevPlayersByName = new Map(
+            prev.players.map((p) => [p.username.toLowerCase(), p])
+          );
+          const nextPlayers = Array.isArray(data.players)
+            ? (data.players as ConnectedPlayer[]).map((incoming) => {
+                const existing = prevPlayersByName.get(incoming.username.toLowerCase());
+                if (!existing) return incoming;
+                return {
+                  ...existing,
+                  ...incoming,
+                  gamemode: incoming.gamemode ?? existing.gamemode,
+                  dimension: incoming.dimension ?? existing.dimension,
+                  coordinates: incoming.coordinates ?? existing.coordinates,
+                  health: incoming.health ?? existing.health,
+                  food: incoming.food ?? existing.food,
+                  isOp: incoming.isOp ?? existing.isOp,
+                  ping: incoming.ping ?? existing.ping,
+                };
+              })
+            : prev.players;
+
+          return {
+            players: nextPlayers,
+            whitelist: Array.isArray(data.whitelist) ? data.whitelist : prev.whitelist,
+            whitelistEnabled: data.whitelistEnabled !== undefined ? data.whitelistEnabled : prev.whitelistEnabled,
+            daylightCycle: data.daylightCycle !== undefined ? data.daylightCycle : prev.daylightCycle,
+            daylightRule: data.daylightRule === 'advance_time' || data.daylightRule === 'doDaylightCycle'
+              ? data.daylightRule
+              : prev.daylightRule,
+            logs: Array.isArray(data.logs) && data.logs.length > 0 ? data.logs : prev.logs,
+            worldSpawn: data.worldSpawn !== undefined ? data.worldSpawn : prev.worldSpawn,
+            tps: data.tps !== undefined ? data.tps : prev.tps,
+            timeTicks: data.timeTicks !== undefined ? data.timeTicks : prev.timeTicks,
+            timeOfDay: data.timeOfDay !== undefined ? data.timeOfDay : prev.timeOfDay,
+          };
+        });
       }
     } catch (err) {
       console.error('Failed to sync live server details', err);
@@ -368,6 +397,19 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
     return () => window.clearTimeout(timer);
   }, [lastExecutedCommand, server.id]);
+
+  useEffect(() => {
+    if (!lastInspectedPlayer || lastInspectedPlayer.serverId !== server.id) return;
+    const targetName = lastInspectedPlayer.player.username.toLowerCase();
+    setSandboxData((prev) => ({
+      ...prev,
+      players: prev.players.map((p) =>
+        p.username.toLowerCase() === targetName
+          ? { ...p, ...lastInspectedPlayer.player }
+          : p
+      ),
+    }));
+  }, [lastInspectedPlayer, server.id]);
 
   // Execute command and immediately append command & response to the active console logs
   const executeAndLog = async (cmd: string) => {
@@ -1586,7 +1628,11 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                         </span>
                       )}
                       <span className="text-[10px] text-slate-500 capitalize block mt-0.5">
-                        {player.dimension ? player.dimension.replace('_', ' ') : 'Overworld'}
+                        {player.dimension
+                          ? player.dimension.replace(/^minecraft:/, '').replace(/_/g, ' ')
+                          : player.coordinates
+                          ? 'Overworld'
+                          : 'Tap to inspect'}
                       </span>
                     </div>
                   </div>

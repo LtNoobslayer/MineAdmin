@@ -408,6 +408,124 @@ public class MinecraftRconPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void inspectPlayer(PluginCall call) {
+        final String host = trimOrEmpty(call.getString("host"));
+        final int port = clampPort(call.getInt("port", 25575), 25575);
+        final String password = call.getString("password", "");
+        final String username = trimOrEmpty(call.getString("username"));
+
+        if (host.isEmpty() || username.isEmpty()) {
+            JSObject err = new JSObject();
+            err.put("success", false);
+            err.put("error", "Host and username are required.");
+            call.resolve(err);
+            return;
+        }
+
+        if (!Pattern.matches("^[a-zA-Z0-9_]{1,16}$", username)) {
+            JSObject err = new JSObject();
+            err.put("success", false);
+            err.put("error", "Invalid Minecraft username.");
+            call.resolve(err);
+            return;
+        }
+
+        if (password == null || password.isEmpty()) {
+            JSObject err = new JSObject();
+            err.put("success", false);
+            err.put("error", "RCON password is not configured for this server.");
+            call.resolve(err);
+            return;
+        }
+
+        EXECUTOR.execute(() -> {
+            try (RconSession session = new RconSession(host, port, password)) {
+                JSObject playerInfo = new JSObject();
+
+                // 1. Check playerGameType first; if /data get entity is unsupported or player is absent, abort remaining queries
+                String gmOut = stripSectionCodes(session.sendCommand("data get entity " + username + " playerGameType"));
+                String gmRaw = extractEntityDataValue(gmOut);
+                if (gmRaw == null) {
+                    JSObject res = new JSObject();
+                    res.put("success", true);
+                    res.put("supported", false);
+                    res.put("player", playerInfo);
+                    call.resolve(res);
+                    return;
+                }
+
+                String gamemode = parseEntityGamemode(gmRaw);
+                if (gamemode != null) {
+                    playerInfo.put("gamemode", gamemode);
+                }
+
+                // 2. Query Pos ([x, y, z])
+                try {
+                    String posRaw = extractEntityDataValue(
+                            stripSectionCodes(session.sendCommand("data get entity " + username + " Pos"))
+                    );
+                    JSObject coords = parseEntityPos(posRaw);
+                    if (coords != null) {
+                        playerInfo.put("coordinates", coords);
+                    }
+                } catch (Exception ignored) {
+                }
+
+                // 3. Query Dimension ("minecraft:overworld", etc.)
+                try {
+                    String dimRaw = extractEntityDataValue(
+                            stripSectionCodes(session.sendCommand("data get entity " + username + " Dimension"))
+                    );
+                    String dimension = parseEntityDimension(dimRaw);
+                    if (dimension != null) {
+                        playerInfo.put("dimension", dimension);
+                    }
+                } catch (Exception ignored) {
+                }
+
+                // 4. Query Health (e.g. 20.0f)
+                try {
+                    String healthRaw = extractEntityDataValue(
+                            stripSectionCodes(session.sendCommand("data get entity " + username + " Health"))
+                    );
+                    Double health = parseEntityFloat(healthRaw);
+                    if (health != null) {
+                        playerInfo.put("health", Math.round(Math.max(0.0, health) * 10.0) / 10.0);
+                    }
+                } catch (Exception ignored) {
+                }
+
+                // 5. Query foodLevel (e.g. 20)
+                try {
+                    String foodRaw = extractEntityDataValue(
+                            stripSectionCodes(session.sendCommand("data get entity " + username + " foodLevel"))
+                    );
+                    Integer food = parseEntityInt(foodRaw);
+                    if (food != null) {
+                        playerInfo.put("food", Math.max(0, food));
+                    }
+                } catch (Exception ignored) {
+                }
+
+                JSObject res = new JSObject();
+                res.put("success", true);
+                res.put("supported", true);
+                res.put("player", playerInfo);
+                call.resolve(res);
+            } catch (Exception e) {
+                String msg = friendlyNetworkError(e, host, port);
+                boolean authFailed = msg.toLowerCase(Locale.ROOT).contains("authentication failed");
+
+                JSObject res = new JSObject();
+                res.put("success", false);
+                res.put("authFailed", authFailed);
+                res.put("error", msg);
+                call.resolve(res);
+            }
+        });
+    }
+
+    @PluginMethod
     public void exportConfigFile(PluginCall call) {
         final String filename = trimOrEmpty(call.getString("filename"));
         final String content = call.getString("content", "");
@@ -1054,6 +1172,96 @@ public class MinecraftRconPlugin extends Plugin {
             lastMatch = Boolean.parseBoolean(m.group(1));
         }
         return lastMatch;
+    }
+
+    private static String extractEntityDataValue(String output) {
+        if (output == null || output.isEmpty() || isCommandErrorOutput(output)) return null;
+        String marker = "has the following entity data:";
+        int idx = output.toLowerCase(Locale.ROOT).indexOf(marker);
+        if (idx == -1) return null;
+        String tail = output.substring(idx + marker.length()).trim();
+        return tail.isEmpty() ? null : tail;
+    }
+
+    private static String parseEntityGamemode(String raw) {
+        Integer code = parseEntityInt(raw);
+        if (code == null) return null;
+        switch (code) {
+            case 0:
+                return "survival";
+            case 1:
+                return "creative";
+            case 2:
+                return "adventure";
+            case 3:
+                return "spectator";
+            default:
+                return null;
+        }
+    }
+
+    private static JSObject parseEntityPos(String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        Matcher m = Pattern.compile("(-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)[dDfF]?").matcher(raw);
+        double[] vals = new double[3];
+        int count = 0;
+        while (m.find() && count < 3) {
+            try {
+                vals[count++] = Double.parseDouble(m.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        if (count < 3) return null;
+        JSObject coords = new JSObject();
+        coords.put("x", Math.round(vals[0]));
+        coords.put("y", Math.round(vals[1]));
+        coords.put("z", Math.round(vals[2]));
+        return coords;
+    }
+
+    private static String parseEntityDimension(String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        String cleaned = raw.trim();
+        if (cleaned.startsWith("\"") && cleaned.endsWith("\"") && cleaned.length() >= 2) {
+            cleaned = cleaned.substring(1, cleaned.length() - 1).trim();
+        }
+        if (cleaned.isEmpty()) return null;
+
+        String lower = cleaned.toLowerCase(Locale.ROOT);
+        if (lower.equals("minecraft:overworld") || lower.equals("overworld") || lower.equals("0")) {
+            return "overworld";
+        }
+        if (lower.equals("minecraft:the_nether") || lower.equals("the_nether") || lower.equals("-1")) {
+            return "the_nether";
+        }
+        if (lower.equals("minecraft:the_end") || lower.equals("the_end") || lower.equals("1")) {
+            return "the_end";
+        }
+        return cleaned;
+    }
+
+    private static Double parseEntityFloat(String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        Matcher m = Pattern.compile("(-?\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)[fFdD]?").matcher(raw.trim());
+        if (m.find()) {
+            try {
+                return Double.parseDouble(m.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static Integer parseEntityInt(String raw) {
+        if (raw == null || raw.isEmpty()) return null;
+        Matcher m = Pattern.compile("(-?\\d+)[bBsSlL]?").matcher(raw.trim());
+        if (m.find()) {
+            try {
+                return Integer.parseInt(m.group(1));
+            } catch (NumberFormatException ignored) {
+            }
+        }
+        return null;
     }
 
     private static String classifyTimeOfDay(int ticks) {

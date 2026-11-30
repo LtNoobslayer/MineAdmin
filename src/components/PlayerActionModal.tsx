@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X, Heart, HeartPulse, Drumstick, Shield, Compass, UserMinus, Ban, Crown, Trash, User } from 'lucide-react';
+import { X, RefreshCw, Heart, HeartPulse, Drumstick, Shield, Compass, UserMinus, Ban, Crown, Trash, User } from 'lucide-react';
 import { ConnectedPlayer } from '../types/minecraft';
 
 interface PlayerActionModalProps {
@@ -7,6 +7,8 @@ interface PlayerActionModalProps {
   worldSpawn?: { x: number; y: number; z: number } | null;
   onClose: () => void;
   onExecuteCommand: (command: string) => void;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
 }
 
 export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
@@ -14,6 +16,8 @@ export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
   worldSpawn,
   onClose,
   onExecuteCommand,
+  onRefresh,
+  isRefreshing = false,
 }) => {
   const [whisperMsg, setWhisperMsg] = useState('');
 
@@ -34,8 +38,15 @@ export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
         return { label: 'The Nether', bg: 'bg-red-950/60 text-red-400 border-red-800/60' };
       case 'the_end':
         return { label: 'The End', bg: 'bg-purple-950/60 text-purple-400 border-purple-800/60' };
-      default:
+      case 'overworld':
         return { label: 'Overworld', bg: 'bg-emerald-950/60 text-emerald-400 border-emerald-800/60' };
+      default: {
+        const clean = (dim || 'Overworld')
+          .replace(/^minecraft:/, '')
+          .replace(/_/g, ' ')
+          .replace(/\b\w/g, (c) => c.toUpperCase());
+        return { label: clean, bg: 'bg-cyan-950/60 text-cyan-300 border-cyan-800/60' };
+      }
     }
   };
 
@@ -90,13 +101,28 @@ export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
             </div>
           </div>
 
-          <button
-            onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
-            aria-label="Close"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            {onRefresh && (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isRefreshing}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors disabled:opacity-50"
+                aria-label="Refresh player telemetry"
+                title="Refresh player telemetry"
+              >
+                <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-emerald-400' : ''}`} />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+              aria-label="Close"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Vitals & Location Chips - Omit unpulled placeholder data */}
@@ -135,19 +161,35 @@ export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
 
           <div className="bg-slate-950/70 border border-slate-800/80 rounded-xl p-2.5 col-span-2 sm:col-span-1">
             <span className="text-[10px] text-slate-400 block mb-1">
-              {player.health !== undefined ? 'Ping & Health' : 'Session Status'}
+              {player.health !== undefined || player.food !== undefined
+                ? player.ping !== undefined
+                  ? 'Ping & Vitals'
+                  : 'Player Vitals'
+                : 'Session Status'}
             </span>
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
-              <span className="text-emerald-400">Online</span>
+            <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-xs font-semibold text-slate-200">
+              <span className="flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+                <span className="text-emerald-400">Online</span>
+              </span>
               {player.ping !== undefined && (
                 <span className="text-slate-400 font-mono text-[11px]">({player.ping}ms)</span>
               )}
-              {player.health !== undefined && (
-                <span className="flex items-center gap-1 text-red-400 ml-auto">
-                  <Heart className="w-3.5 h-3.5 fill-current" />
-                  {player.health}/20
-                </span>
+              {(player.health !== undefined || player.food !== undefined) && (
+                <div className="flex items-center gap-2 ml-auto">
+                  {player.health !== undefined && (
+                    <span className="flex items-center gap-1 text-red-400 font-mono text-[11px]">
+                      <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
+                      {Number.isInteger(player.health) ? player.health : player.health.toFixed(1)}/20
+                    </span>
+                  )}
+                  {player.food !== undefined && (
+                    <span className="flex items-center gap-1 text-amber-400 font-mono text-[11px]">
+                      <Drumstick className="w-3.5 h-3.5 fill-current shrink-0" />
+                      {player.food}/20
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -157,11 +199,13 @@ export const PlayerActionModal: React.FC<PlayerActionModalProps> = ({
         <div className="mb-4">
           <div className="flex items-center justify-between mb-2">
             <label className="text-xs font-semibold text-slate-300">Game Mode</label>
-            {player.gamemode && (
+            {isRefreshing && !player.gamemode ? (
+              <span className="text-[11px] text-slate-400">Querying...</span>
+            ) : player.gamemode ? (
               <span className="text-[11px] text-slate-400 capitalize">
                 Current: <strong className="text-emerald-400">{player.gamemode}</strong>
               </span>
-            )}
+            ) : null}
           </div>
           <div className="grid grid-cols-4 gap-1 p-1 bg-slate-950 border border-slate-800 rounded-xl">
             {(['survival', 'creative', 'adventure', 'spectator'] as const).map((mode) => (

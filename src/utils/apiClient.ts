@@ -35,6 +35,12 @@ export interface MinecraftRconPluginInterface {
     activeWorld?: string;
     is26Plus?: boolean;
   }): Promise<any>;
+  inspectPlayer(options: {
+    host: string;
+    port: number;
+    password: string;
+    username: string;
+  }): Promise<any>;
   clearLogs(options: { serverId: string }): Promise<{ success: boolean }>;
   exportConfigFile(options: {
     filename: string;
@@ -502,6 +508,18 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
       } as unknown as T;
     }
 
+    if (endpoint.includes('/inspect-player')) {
+      const targetName = String(payload.username || '').toLowerCase();
+      const found = localSandboxState.players.find(
+        (p) => p.username.toLowerCase() === targetName
+      );
+      return {
+        success: true,
+        supported: Boolean(found),
+        player: found ? { ...found } : {},
+      } as unknown as T;
+    }
+
     if (endpoint.includes('/rcon')) {
       return processClientSandboxCommand(payload.command || '') as unknown as T;
     }
@@ -558,6 +576,44 @@ export async function safePostApi<T>(endpoint: string, payload: any): Promise<T>
         sessionHostMap.delete(serverId);
       }
       return pingResult as T;
+    }
+
+    if (endpoint.includes('/inspect-player')) {
+      const rconPort = Number(payload.port) || 25575;
+      const gamePort = Number(payload.gamePort) || 25565;
+      const primary = await resolveSessionCandidate(serverId, publicHost, privateHost, gamePort);
+      if (!primary) {
+        return { success: false, error: 'No server host or LAN IP configured.' } as unknown as T;
+      }
+
+      const res = await MinecraftRcon.inspectPlayer({
+        host: primary.host,
+        port: rconPort,
+        password: String(payload.password || ''),
+        username: String(payload.username || ''),
+      });
+
+      if (res?.success) {
+        return { ...res, resolvedHost: primary.host, activeRoute: primary.route } as T;
+      }
+
+      if (!res?.authFailed && candidates.length > 1) {
+        const alternate = candidates.find((c) => c.host !== primary.host);
+        if (alternate) {
+          const altRes = await MinecraftRcon.inspectPlayer({
+            host: alternate.host,
+            port: rconPort,
+            password: String(payload.password || ''),
+            username: String(payload.username || ''),
+          });
+          if (altRes?.success) {
+            if (serverId) sessionHostMap.set(serverId, alternate);
+            return { ...altRes, resolvedHost: alternate.host, activeRoute: alternate.route } as T;
+          }
+        }
+      }
+
+      return { ...res, resolvedHost: primary.host, activeRoute: primary.route } as T;
     }
 
     if (endpoint.includes('/rcon')) {
