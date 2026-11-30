@@ -4,6 +4,11 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import androidx.activity.result.ActivityResult;
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -41,8 +46,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -586,6 +593,146 @@ public class MinecraftRconPlugin extends Plugin {
         JSObject res = new JSObject();
         res.put("success", true);
         call.resolve(res);
+    }
+
+    @PluginMethod
+    public void checkBiometricAvailability(PluginCall call) {
+        final int authenticators =
+                BiometricManager.Authenticators.BIOMETRIC_STRONG
+                        | BiometricManager.Authenticators.BIOMETRIC_WEAK;
+        final int statusCode = BiometricManager.from(getContext()).canAuthenticate(authenticators);
+
+        JSObject res = new JSObject();
+        switch (statusCode) {
+            case BiometricManager.BIOMETRIC_SUCCESS:
+                res.put("available", true);
+                res.put("status", "available");
+                res.put("label", "Fingerprint / Face Unlock Ready");
+                break;
+            case BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED:
+                res.put("available", false);
+                res.put("status", "none_enrolled");
+                res.put("label", "No biometrics enrolled in Android Settings");
+                break;
+            case BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE:
+                res.put("available", false);
+                res.put("status", "no_hardware");
+                res.put("label", "No biometric hardware detected");
+                break;
+            case BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE:
+                res.put("available", false);
+                res.put("status", "hw_unavailable");
+                res.put("label", "Biometric hardware currently unavailable");
+                break;
+            case BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED:
+                res.put("available", false);
+                res.put("status", "security_update_required");
+                res.put("label", "Biometric security update required");
+                break;
+            default:
+                res.put("available", false);
+                res.put("status", "unavailable");
+                res.put("label", "Biometric unlock unavailable on this device");
+                break;
+        }
+        call.resolve(res);
+    }
+
+    @PluginMethod
+    public void authenticateBiometric(PluginCall call) {
+        final AppCompatActivity activity = getActivity();
+        if (activity == null || activity.isFinishing()) {
+            JSObject res = new JSObject();
+            res.put("authenticated", false);
+            res.put("error", "Biometric prompt unavailable in current state.");
+            call.resolve(res);
+            return;
+        }
+
+        final int authenticators =
+                BiometricManager.Authenticators.BIOMETRIC_STRONG
+                        | BiometricManager.Authenticators.BIOMETRIC_WEAK;
+        final int canAuth = BiometricManager.from(activity).canAuthenticate(authenticators);
+        if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
+            JSObject res = new JSObject();
+            res.put("authenticated", false);
+            res.put("unavailable", true);
+            res.put("error", canAuth == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED
+                    ? "No biometrics enrolled in Android Settings."
+                    : "Biometric authentication is not available on this device.");
+            call.resolve(res);
+            return;
+        }
+
+        final String rawTitle = trimOrEmpty(call.getString("title"));
+        final String rawSubtitle = trimOrEmpty(call.getString("subtitle"));
+        final String rawNegative = trimOrEmpty(call.getString("negativeButtonText"));
+
+        final String title = rawTitle.isEmpty() ? "Unlock MineAdmin Vault" : rawTitle;
+        final String subtitle = rawSubtitle.isEmpty() ? "Verify your identity to access saved servers" : rawSubtitle;
+        final String negativeText = rawNegative.isEmpty() ? "Use Master PIN" : rawNegative;
+
+        final AtomicBoolean settled = new AtomicBoolean(false);
+
+        activity.runOnUiThread(() -> {
+            try {
+                Executor executor = ContextCompat.getMainExecutor(activity);
+                BiometricPrompt prompt = new BiometricPrompt(
+                        activity,
+                        executor,
+                        new BiometricPrompt.AuthenticationCallback() {
+                            @Override
+                            public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                                super.onAuthenticationError(errorCode, errString);
+                                if (settled.compareAndSet(false, true)) {
+                                    boolean cancelled = errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                                            || errorCode == BiometricPrompt.ERROR_USER_CANCELED
+                                            || errorCode == BiometricPrompt.ERROR_CANCELED;
+                                    JSObject res = new JSObject();
+                                    res.put("authenticated", false);
+                                    res.put("cancelled", cancelled);
+                                    res.put("errorCode", errorCode);
+                                    res.put("error", errString.toString());
+                                    call.resolve(res);
+                                }
+                            }
+
+                            @Override
+                            public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
+                                super.onAuthenticationSucceeded(result);
+                                if (settled.compareAndSet(false, true)) {
+                                    JSObject res = new JSObject();
+                                    res.put("authenticated", true);
+                                    call.resolve(res);
+                                }
+                            }
+
+                            @Override
+                            public void onAuthenticationFailed() {
+                                super.onAuthenticationFailed();
+                                // Keep prompt open so the user can retry or choose PIN fallback.
+                            }
+                        }
+                );
+
+                BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
+                        .setTitle(title)
+                        .setSubtitle(subtitle)
+                        .setNegativeButtonText(negativeText)
+                        .setAllowedAuthenticators(authenticators)
+                        .setConfirmationRequired(false)
+                        .build();
+
+                prompt.authenticate(promptInfo);
+            } catch (Exception e) {
+                if (settled.compareAndSet(false, true)) {
+                    JSObject res = new JSObject();
+                    res.put("authenticated", false);
+                    res.put("error", e.getMessage() != null ? e.getMessage() : "Failed to open biometric prompt.");
+                    call.resolve(res);
+                }
+            }
+        });
     }
 
     // =========================================================================

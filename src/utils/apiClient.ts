@@ -46,6 +46,22 @@ export interface MinecraftRconPluginInterface {
     filename: string;
     content: string;
   }): Promise<{ saved: boolean; cancelled?: boolean; error?: string }>;
+  checkBiometricAvailability(): Promise<{
+    available: boolean;
+    status: string;
+    label: string;
+  }>;
+  authenticateBiometric(options?: {
+    title?: string;
+    subtitle?: string;
+    negativeButtonText?: string;
+  }): Promise<{
+    authenticated: boolean;
+    cancelled?: boolean;
+    unavailable?: boolean;
+    errorCode?: number;
+    error?: string;
+  }>;
 }
 
 const MinecraftRcon = registerPlugin<MinecraftRconPluginInterface>('MinecraftRcon');
@@ -55,6 +71,57 @@ export async function exportConfigNative(
   content: string
 ): Promise<{ saved: boolean; cancelled?: boolean; error?: string }> {
   return MinecraftRcon.exportConfigFile({ filename, content });
+}
+
+export async function getBiometricAvailability(): Promise<{
+  available: boolean;
+  status: string;
+  label: string;
+}> {
+  if (!isNativeAndroid()) {
+    return {
+      available: false,
+      status: 'native_only',
+      label: 'Available in Android APK',
+    };
+  }
+  try {
+    return await MinecraftRcon.checkBiometricAvailability();
+  } catch (err: any) {
+    return {
+      available: false,
+      status: 'unavailable',
+      label: err?.message || 'Biometric unlock unavailable',
+    };
+  }
+}
+
+export async function promptBiometricUnlock(options?: {
+  title?: string;
+  subtitle?: string;
+  negativeButtonText?: string;
+}): Promise<{
+  authenticated: boolean;
+  cancelled?: boolean;
+  unavailable?: boolean;
+  errorCode?: number;
+  error?: string;
+}> {
+  if (!isNativeAndroid()) {
+    return {
+      authenticated: false,
+      unavailable: true,
+      error: 'Biometric unlock requires the native Android app.',
+    };
+  }
+  try {
+    return await MinecraftRcon.authenticateBiometric(options || {});
+  } catch (err: any) {
+    return {
+      authenticated: false,
+      error: err?.message || 'Biometric authentication failed.',
+    };
+  }
 }
 
 export interface HostCandidate {

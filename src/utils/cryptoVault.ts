@@ -11,6 +11,7 @@
 
 const VAULT_SALT_KEY = 'mineadmin_vault_salt_v1';
 const VAULT_PIN_HASH_KEY = 'mineadmin_vault_pin_hash_v1';
+const VAULT_BIOMETRIC_ENABLED_KEY = 'mineadmin_vault_biometric_v1';
 const ENCRYPTED_PREFIX = 'enc:v1:';
 
 // Helper: Convert ArrayBuffer to Base64
@@ -233,5 +234,24 @@ export async function verifyMasterPin(pin: string): Promise<boolean> {
 export function clearMasterPin(): void {
   try {
     localStorage.removeItem(VAULT_PIN_HASH_KEY);
+    localStorage.removeItem(VAULT_BIOMETRIC_ENABLED_KEY);
+  } catch (_) {}
+}
+
+export function isBiometricUnlockEnabled(): boolean {
+  try {
+    return hasMasterPin() && localStorage.getItem(VAULT_BIOMETRIC_ENABLED_KEY) === 'true';
+  } catch (_) {
+    return false;
+  }
+}
+
+export function setBiometricUnlockEnabled(enabled: boolean): void {
+  try {
+    if (enabled && hasMasterPin()) {
+      localStorage.setItem(VAULT_BIOMETRIC_ENABLED_KEY, 'true');
+    } else {
+      localStorage.removeItem(VAULT_BIOMETRIC_ENABLED_KEY);
+    }
   } catch (_) {}
 }

@@ -1,23 +1,23 @@
 import React, { useState, useEffect } from 'react';
 import {
   X,
-  Shield,
   ShieldCheck,
-  Key,
   Lock,
-  Unlock,
   AlertCircle,
   CheckCircle2,
-  Cpu,
   Eye,
   EyeOff,
+  Fingerprint,
 } from 'lucide-react';
 import {
   hasMasterPin,
   setMasterPin,
   verifyMasterPin,
   clearMasterPin,
+  isBiometricUnlockEnabled,
+  setBiometricUnlockEnabled,
 } from '../utils/cryptoVault';
+import { getBiometricAvailability, promptBiometricUnlock } from '../utils/apiClient';
 import { MinecraftServer } from '../types/minecraft';
 
 interface VaultSecurityModalProps {
@@ -34,6 +34,19 @@ export const VaultSecurityModal: React.FC<VaultSecurityModalProps> = ({
   onLockVault,
 }) => {
   const [pinConfigured, setPinConfigured] = useState(false);
+  const [biometricEnabled, setBiometricEnabled] = useState(false);
+  const [biometricInfo, setBiometricInfo] = useState<{
+    available: boolean;
+    status: string;
+    label: string;
+  }>({
+    available: false,
+    status: 'checking',
+    label: 'Checking device support...',
+  });
+  const [enableBiometricOnPinSave, setEnableBiometricOnPinSave] = useState(false);
+  const [isCheckingBiometrics, setIsCheckingBiometrics] = useState(false);
+
   const [currentPin, setCurrentPin] = useState('');
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
@@ -42,11 +55,66 @@ export const VaultSecurityModal: React.FC<VaultSecurityModalProps> = ({
 
   useEffect(() => {
     setPinConfigured(hasMasterPin());
+    setBiometricEnabled(isBiometricUnlockEnabled());
+    getBiometricAvailability().then((info) => {
+      setBiometricInfo(info);
+    });
   }, []);
 
-  const encryptedServersCount = servers.filter(
-    (s) => s.rconPassword && (s.rconPassword.startsWith('enc:v1:') || s.isVaultProtected)
-  ).length;
+  const handleToggleBiometrics = async () => {
+    setFeedback(null);
+    if (!pinConfigured) {
+      setFeedback({
+        type: 'error',
+        message: 'Set a Master PIN first so you always have a fallback unlock method.',
+      });
+      return;
+    }
+
+    if (biometricEnabled) {
+      setBiometricUnlockEnabled(false);
+      setBiometricEnabled(false);
+      setFeedback({
+        type: 'success',
+        message: 'Biometric unlock disabled. Master PIN unlock remains active.',
+      });
+      onPinUpdated?.();
+      return;
+    }
+
+    if (!biometricInfo.available) {
+      setFeedback({
+        type: 'error',
+        message: biometricInfo.label || 'Biometric authentication is not available on this device.',
+      });
+      return;
+    }
+
+    setIsCheckingBiometrics(true);
+    try {
+      const res = await promptBiometricUnlock({
+        title: 'Enable Biometric Unlock',
+        subtitle: 'Verify your fingerprint or face to unlock MineAdmin Vault',
+        negativeButtonText: 'Cancel',
+      });
+      if (res.authenticated) {
+        setBiometricUnlockEnabled(true);
+        setBiometricEnabled(true);
+        setFeedback({
+          type: 'success',
+          message: 'Device biometric unlock enabled alongside your Master PIN.',
+        });
+        onPinUpdated?.();
+      } else if (!res.cancelled) {
+        setFeedback({
+          type: 'error',
+          message: res.error || 'Biometric verification failed.',
+        });
+      }
+    } finally {
+      setIsCheckingBiometrics(false);
+    }
+  };
 
   const handleSavePin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,8 +143,33 @@ export const VaultSecurityModal: React.FC<VaultSecurityModalProps> = ({
     setCurrentPin('');
     setNewPin('');
     setConfirmPin('');
+
+    if (!pinConfigured && enableBiometricOnPinSave && biometricInfo.available) {
+      setIsCheckingBiometrics(true);
+      try {
+        const res = await promptBiometricUnlock({
+          title: 'Enable Biometric Unlock',
+          subtitle: 'Verify your fingerprint or face to unlock MineAdmin Vault',
+          negativeButtonText: 'Skip for Now',
+        });
+        if (res.authenticated) {
+          setBiometricUnlockEnabled(true);
+          setBiometricEnabled(true);
+          setEnableBiometricOnPinSave(false);
+          setFeedback({
+            type: 'success',
+            message: 'Master PIN and biometric unlock configured successfully!',
+          });
+          onPinUpdated?.();
+          return;
+        }
+      } finally {
+        setIsCheckingBiometrics(false);
+      }
+    }
+
     setFeedback({ type: 'success', message: 'Master PIN configured successfully!' });
-    if (onPinUpdated) onPinUpdated();
+    onPinUpdated?.();
   };
 
   const handleRemovePin = async () => {
@@ -89,9 +182,11 @@ export const VaultSecurityModal: React.FC<VaultSecurityModalProps> = ({
     }
     clearMasterPin();
     setPinConfigured(false);
+    setBiometricEnabled(false);
+    setEnableBiometricOnPinSave(false);
     setCurrentPin('');
-    setFeedback({ type: 'success', message: 'Master PIN removed. Hardware vault remains active.' });
-    if (onPinUpdated) onPinUpdated();
+    setFeedback({ type: 'success', message: 'Master PIN and biometric unlock removed. Hardware vault remains active.' });
+    onPinUpdated?.();
   };
 
   return (
@@ -141,6 +236,70 @@ export const VaultSecurityModal: React.FC<VaultSecurityModalProps> = ({
               {pinConfigured ? 'Enabled & Locked' : 'Disabled (Device-Key Only)'}
             </span>
           </div>
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-slate-400">Device Biometrics</span>
+            <span
+              className={`text-xs font-semibold ${
+                biometricEnabled
+                  ? biometricInfo.available
+                    ? 'text-emerald-400'
+                    : 'text-amber-400'
+                  : 'text-slate-400'
+              }`}
+            >
+              {biometricEnabled
+                ? biometricInfo.available
+                  ? 'Enabled (Fingerprint / Face)'
+                  : 'Enabled (PIN Fallback)'
+                : biometricInfo.available
+                ? 'Available (Disabled)'
+                : biometricInfo.label}
+            </span>
+          </div>
+        </div>
+
+        {/* Device Biometrics Unlock Card */}
+        <div className="p-3.5 bg-slate-950/80 border border-slate-800 rounded-2xl mb-4 flex items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div
+              className={`p-2 rounded-xl border shrink-0 ${
+                biometricEnabled
+                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400'
+                  : 'bg-slate-900 border-slate-800 text-slate-400'
+              }`}
+            >
+              <Fingerprint className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h4 className="text-xs font-bold text-white">Biometric Unlock Option</h4>
+              <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
+                {pinConfigured
+                  ? biometricInfo.available
+                    ? 'Unlock the vault with your fingerprint or face, with Master PIN always available as fallback.'
+                    : biometricInfo.label
+                  : 'Configure a Master PIN below first, then unlock faster using your device biometrics.'}
+              </p>
+            </div>
+          </div>
+
+          {pinConfigured && (
+            <button
+              type="button"
+              onClick={handleToggleBiometrics}
+              disabled={isCheckingBiometrics || (!biometricEnabled && !biometricInfo.available)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 border transition-all active:scale-[0.98] disabled:opacity-50 ${
+                biometricEnabled
+                  ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                  : 'bg-emerald-600/20 hover:bg-emerald-600/30 border-emerald-500/40 text-emerald-300'
+              }`}
+            >
+              {isCheckingBiometrics
+                ? 'Verifying...'
+                : biometricEnabled
+                ? 'Disable'
+                : 'Enable'}
+            </button>
+          )}
         </div>
 
         {/* Master PIN Settings Form */}
@@ -150,7 +309,7 @@ export const VaultSecurityModal: React.FC<VaultSecurityModalProps> = ({
               {pinConfigured ? 'Change Master PIN' : 'Optional: Set Device Master PIN'}
             </h4>
             <p className="text-[11px] text-slate-400 mb-2">
-              Add a personal 4-8 digit passcode to require authorization before viewing or editing sensitive RCON server passwords.
+              Add a personal 4-8 digit passcode to require authorization before accessing saved RCON servers.
             </p>
           </div>
 
@@ -195,6 +354,18 @@ export const VaultSecurityModal: React.FC<VaultSecurityModalProps> = ({
               />
             </div>
           </div>
+
+          {!pinConfigured && biometricInfo.available && (
+            <label className="flex items-center gap-2 text-xs text-slate-300 pt-0.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={enableBiometricOnPinSave}
+                onChange={(e) => setEnableBiometricOnPinSave(e.target.checked)}
+                className="rounded border-slate-700 bg-slate-950 text-emerald-500 focus:ring-emerald-500"
+              />
+              <span>Also enable device biometric unlock (Fingerprint / Face)</span>
+            </label>
+          )}
 
           <div className="flex items-center justify-between text-xs pt-1">
             <button
@@ -257,7 +428,8 @@ export const VaultSecurityModal: React.FC<VaultSecurityModalProps> = ({
             </button>
             <button
               type="submit"
-              className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl shadow-sm transition-all active:scale-[0.98]"
+              disabled={isCheckingBiometrics}
+              className="flex-1 py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl shadow-sm transition-all active:scale-[0.98] disabled:opacity-50"
             >
               {pinConfigured ? 'Update PIN' : 'Save PIN'}
             </button>

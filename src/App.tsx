@@ -12,6 +12,7 @@ import {
   Users,
   KeyRound,
   Settings,
+  Fingerprint,
 } from 'lucide-react';
 import { MinecraftServer, ConnectedPlayer, DestructiveCommandCheck, NetworkRoute } from './types/minecraft';
 import {
@@ -28,8 +29,16 @@ import {
   isEncryptedSecret,
   hasMasterPin,
   verifyMasterPin,
+  isBiometricUnlockEnabled,
 } from './utils/cryptoVault';
-import { safePostApi, isNativeAndroid, clearSessionHost, exportConfigNative } from './utils/apiClient';
+import {
+  safePostApi,
+  isNativeAndroid,
+  clearSessionHost,
+  exportConfigNative,
+  getBiometricAvailability,
+  promptBiometricUnlock,
+} from './utils/apiClient';
 
 import { Navbar } from './components/Navbar';
 import { ServerCard } from './components/ServerCard';
@@ -51,11 +60,15 @@ export default function App() {
     loadDestructiveGuardEnabled()
   );
 
-  // Master PIN Vault Lock State
+  // Master PIN & Biometric Vault Lock State
   const [hasPinConfigured, setHasPinConfigured] = useState<boolean>(() => hasMasterPin());
+  const [biometricEnabled, setBiometricEnabled] = useState<boolean>(() => isBiometricUnlockEnabled());
+  const [biometricAvailable, setBiometricAvailable] = useState<boolean>(false);
+  const [isBiometricPrompting, setIsBiometricPrompting] = useState<boolean>(false);
   const [isVaultLocked, setIsVaultLocked] = useState<boolean>(() => hasMasterPin());
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
+  const biometricAutoPromptedRef = useRef(false);
 
   // Modals
   const [isVaultModalOpen, setIsVaultModalOpen] = useState(false);
@@ -215,6 +228,54 @@ export default function App() {
       setPinError('Incorrect Master PIN. Try again.');
     }
   };
+
+  const handleBiometricUnlock = async () => {
+    if (isBiometricPrompting) return;
+    setPinError(null);
+    setIsBiometricPrompting(true);
+    try {
+      const res = await promptBiometricUnlock({
+        title: 'Unlock MineAdmin Vault',
+        subtitle: 'Verify your fingerprint or face to access saved servers',
+        negativeButtonText: 'Use Master PIN',
+      });
+      if (res.authenticated) {
+        setIsVaultLocked(false);
+        setPinInput('');
+        setPinError(null);
+      } else if (!res.cancelled && res.error) {
+        setPinError(res.error);
+      }
+    } finally {
+      setIsBiometricPrompting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!isVaultLocked) {
+      biometricAutoPromptedRef.current = false;
+      return;
+    }
+
+    let cancelled = false;
+    const syncBiometricsAndPrompt = async () => {
+      const enabled = isBiometricUnlockEnabled();
+      setBiometricEnabled(enabled);
+      const avail = await getBiometricAvailability();
+      if (cancelled) return;
+      setBiometricAvailable(avail.available);
+
+      if (enabled && avail.available && !biometricAutoPromptedRef.current) {
+        biometricAutoPromptedRef.current = true;
+        handleBiometricUnlock();
+      }
+    };
+    syncBiometricsAndPrompt();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isVaultLocked]);
 
   // Ping a server (concurrently races privateHost + host on native Android)
   const handlePingServer = async (server: MinecraftServer) => {
@@ -598,7 +659,7 @@ export default function App() {
     e.target.value = '';
   };
 
-  // Master PIN Lock Screen Overlay
+  // Master PIN & Biometric Lock Screen Overlay
   if (isVaultLocked) {
     return (
       <div className="min-h-[100dvh] bg-[#090d10] text-slate-100 flex items-center justify-center p-5 font-sans">
@@ -609,7 +670,9 @@ export default function App() {
             </div>
             <h1 className="text-xl font-bold text-white">MineAdmin Vault Locked</h1>
             <p className="text-xs text-slate-400">
-              Enter your Master PIN to unlock your encrypted RCON server credentials.
+              {biometricEnabled && biometricAvailable
+                ? 'Enter your Master PIN or use device biometrics to unlock your encrypted RCON server credentials.'
+                : 'Enter your Master PIN to unlock your encrypted RCON server credentials.'}
             </p>
           </div>
 
@@ -640,6 +703,26 @@ export default function App() {
               Unlock Vault
             </button>
           </form>
+
+          {biometricEnabled && biometricAvailable && (
+            <div className="space-y-3 pt-1">
+              <div className="flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-800" />
+                <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">or</span>
+                <div className="h-px flex-1 bg-slate-800" />
+              </div>
+
+              <button
+                type="button"
+                onClick={handleBiometricUnlock}
+                disabled={isBiometricPrompting}
+                className="w-full py-3 px-4 bg-slate-800/90 hover:bg-slate-800 border border-slate-700 text-emerald-300 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
+              >
+                <Fingerprint className="w-4 h-4 text-emerald-400 shrink-0" />
+                <span>{isBiometricPrompting ? 'Waiting for Biometrics...' : 'Unlock with Biometrics'}</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -884,7 +967,10 @@ export default function App() {
         <VaultSecurityModal
           onClose={() => setIsVaultModalOpen(false)}
           servers={servers}
-          onPinUpdated={() => setHasPinConfigured(hasMasterPin())}
+          onPinUpdated={() => {
+            setHasPinConfigured(hasMasterPin());
+            setBiometricEnabled(isBiometricUnlockEnabled());
+          }}
           onLockVault={() => setIsVaultLocked(true)}
         />
       )}
