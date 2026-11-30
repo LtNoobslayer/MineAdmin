@@ -19,14 +19,14 @@
   - Automatically translates `/help` to `?` when dispatched to the RCON console.
 - **Player Moderation, Persistent Focus, Admin Macros & Whitelist**
   - Top-to-bottom stacked server navigation (`Overview`, `RCON Console`, `Players`, `Admin Macros`, `Whitelist`) optimized for single-scroll mobile use.
-  - Tap any live player to open a persistent focus view for rapid multi-step moderation (gamemode changes, OP/de-OP, heal/feed, clear inventory, whisper, kick, ban, teleport to configured world spawn) without kicking back to the player list after each action.
+  - Tap any live player to open a persistent focus view for rapid multi-step moderation (gamemode changes, OP/de-OP, heal/feed, clear inventory, whisper, kick, ban, teleport to configured world spawn) without kicking back to the player list after each action. On supported servers, opening or refreshing the modal also runs a one-time `/data get entity` inspection to display live gamemode, coordinates, dimension, health, and food level.
   - One-tap version- and world-aware Admin Macros (weather, time of day, daylight cycle rules, broadcasts, save/reload/restart/stop) and live Whitelist management.
 - **Destructive Command Safety Guard**
   - Intercepts high-risk commands (`/stop`, `/restart`, `/reload`, `/op`, `/deop`, `/ban`, `/ban-ip`, `/kick`, `/kill @a/@e`, `/clear`, `/whitelist off`)—including `/execute ... run` wrappers—with confirmation prompts before sending over RCON.
   - Extra multi-step verification protects `/op` grants and disabling the safety guard itself.
 - **Settings, Encrypted Credential Vault & Backups**
   - Dedicated **Settings** screen (alongside **Servers** and **Vault**) containing Sandbox Demo visibility controls, the Destructive Command Protection toggle, JSON configuration export/import (`mineadmin_servers.json` via Android's native file picker), and device architecture info.
-  - RCON passwords are encrypted at rest on-device with AES-256-GCM, Android cloud backup is disabled (`android:allowBackup="false"`), and an optional Master PIN lock screen protects app access.
+  - RCON passwords are encrypted at rest on-device with AES-256-GCM, Android cloud backup is disabled (`android:allowBackup="false"`), and an optional Master PIN lock screen (with optional Android Fingerprint / Face biometric unlock) protects app access.
 - **Offline Sandbox Mode**
   - Built-in in-memory simulated Paper server for safely testing the UI, commands, player focus actions, macros, and safety guards without a live server.
 
@@ -52,9 +52,11 @@ Ensure your firewall/router allows TCP traffic from your phone to:
 
 ## Installing via GitHub Releases
 
-Every push to `main` or `master` automatically runs the **Build Android APK** workflow (`.github/workflows/build-apk.yml`):
-1. Debug APKs are published to the repository's **Releases** page under the **`latest`** tag (`app-debug.apk`).
-2. Full build artifacts (`mineadmin-mobile-apk`) are retained for 30 days under the **Actions** tab.
+The **Build Android APK** workflow (`.github/workflows/build-apk.yml`) builds both full releases and development pre-releases:
+1. **Full Releases (`v*.*.*` tags or manual `release` dispatch):** Pushing a version tag (e.g., `v1.0.0`) or running **Actions → Build Android APK → Run workflow** with **`release_type: release`** builds a ProGuard-shrunk, release-signed APK (`MineAdmin-v1.0.0.apk`) and App Bundle (`MineAdmin-v1.0.0.aab`) and publishes them as a full GitHub Release.
+2. **Pre-Release Debug Builds (`main` / `master`):** Pushes to the main branches publish debug APKs under the **`latest`** pre-release tag (`app-debug.apk`) and retain build artifacts for 30 days under the **Actions** tab.
+
+> **Upgrading from a pre-release build to `v1.0.0+`:** Because debug and release APKs use different signing keys, back up your server list first via **Settings → Export Config JSON**, uninstall the pre-release APK, install the release APK, and import your JSON backup.
 
 ---
 
@@ -78,16 +80,17 @@ npm run build
 # 3. Sync web assets into the Android project
 npx cap sync android
 
-# 4. Build the debug APK
+# 4. Build the debug APK (or assembleRelease with release keystore env vars)
 cd android
 chmod +x gradlew
 ./gradlew assembleDebug
 ```
 
-The compiled APK will be generated at:
+The compiled APKs will be generated at:
 
 ```text
 android/app/build/outputs/apk/debug/app-debug.apk
+android/app/build/outputs/apk/release/app-release.apk
 ```
 
 ---

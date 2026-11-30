@@ -3,9 +3,29 @@ name: Build Android APK
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*.*.*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      release_type:
+        description: 'Build flavor (debug pre-release or signed release)'
+        required: true
+        default: 'debug'
+        type: choice
+        options:
+          - debug
+          - release
+      release_version:
+        description: 'Release version tag when release_type is release (e.g. v1.0.0)'
+        required: false
+        default: 'v1.0.0'
+        type: string
+      publish_release:
+        description: 'Publish full GitHub Release when release_type is release'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: write
@@ -37,13 +57,20 @@ jobs:
       - name: Install NPM Dependencies
         run: npm install
 
+      - name: Type-Check Codebase
+        run: npm run lint
+
       - name: Build Web Application
         run: npm run build
 
       - name: Sync Capacitor Android
         run: npx cap sync android
 
+      # ------------------------------------------------------------------
+      # Path A: Debug Pre-Release Build (branch pushes, PRs, debug dispatch)
+      # ------------------------------------------------------------------
       - name: Restore Persistent Debug Keystore Cache
+        if: "!startsWith(github.ref, 'refs/tags/v') && github.event.inputs.release_type != 'release'"
         uses: actions/cache@v5
         with:
           path: ~/.android/debug.keystore
@@ -51,13 +78,14 @@ jobs:
           restore-keys: |
             android-debug-keystore-v1-
 
-      - name: Ensure Deterministic Signing Keystore
+      - name: Ensure Deterministic Debug Signing Keystore
+        if: "!startsWith(github.ref, 'refs/tags/v') && github.event.inputs.release_type != 'release'"
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           mkdir -p ~/.android
           if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 --decode > ~/.android/debug.keystore
+            printf '%s' "$KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > ~/.android/debug.keystore
             echo "Loaded keystore from ANDROID_KEYSTORE_BASE64 secret."
           elif [ ! -f ~/.android/debug.keystore ]; then
             keytool -genkeypair -v \
@@ -75,28 +103,105 @@ jobs:
           fi
 
       - name: Build Android Debug APK
+        if: "!startsWith(github.ref, 'refs/tags/v') && github.event.inputs.release_type != 'release'"
         working-directory: android
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK Artifact
+      - name: Upload Debug APK Artifact
+        if: "!startsWith(github.ref, 'refs/tags/v') && github.event.inputs.release_type != 'release'"
         uses: actions/upload-artifact@v6
         with:
           name: mineadmin-mobile-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
 
-      - name: Publish APK to GitHub Releases
-        if: github.event_name != 'pull_request'
+      - name: Publish Pre-Release APK to GitHub Releases
+        if: "!startsWith(github.ref, 'refs/tags/v') && github.event.inputs.release_type != 'release' && github.event_name != 'pull_request'"
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: Latest Debug Build
           prerelease: true
-          make_latest: "true"
+          make_latest: "false"
           files: android/app/build/outputs/apk/debug/app-debug.apk
+
+      # ------------------------------------------------------------------
+      # Path B: Signed Release Build (v*.*.* tags or manual release dispatch)
+      # ------------------------------------------------------------------
+      - name: Resolve Release Metadata
+        id: release_meta
+        if: "startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_type == 'release'"
+        env:
+          RAW_TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || github.event.inputs.release_version || 'v1.0.0' }}
+        run: |
+          CLEAN_TAG="$(printf '%s' "$RAW_TAG" | tr -d '[:space:]')"
+          if [ -z "$CLEAN_TAG" ]; then
+            CLEAN_TAG="v1.0.0"
+          fi
+          case "$CLEAN_TAG" in
+            v*) VERSION_TAG="$CLEAN_TAG" ;;
+            *) VERSION_TAG="v${CLEAN_TAG}" ;;
+          esac
+          VERSION_NAME="${VERSION_TAG#v}"
+          echo "version_tag=${VERSION_TAG}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare Release Keystore
+        if: "startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_type == 'release'"
+        env:
+          RELEASE_KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 || secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$RELEASE_KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASS" ] || [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASS" ]; then
+            echo "::error::Missing required release signing secrets (ANDROID_RELEASE_KEYSTORE_BASE64 / ANDROID_RELEASE_KEYSTORE_PASSWORD / ANDROID_RELEASE_KEY_ALIAS / ANDROID_RELEASE_KEY_PASSWORD, or ANDROID_KEYSTORE_*)."
+            exit 1
+          fi
+          printf '%s' "$RELEASE_KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "${{ runner.temp }}/release.keystore"
+
+      - name: Build Signed Release APK & App Bundle
+        if: "startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_type == 'release'"
+        working-directory: android
+        env:
+          ANDROID_RELEASE_KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS || secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD || secrets.ANDROID_KEY_PASSWORD || secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD || secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RELEASE_VERSION: ${{ steps.release_meta.outputs.version_name }}
+          VERSION_TAG: ${{ steps.release_meta.outputs.version_tag }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease bundleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/MineAdmin-${VERSION_TAG}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "app/build/outputs/bundle/release/MineAdmin-${VERSION_TAG}.aab"
+
+      - name: Upload Signed Release Artifacts
+        if: "startsWith(github.ref, 'refs/tags/v') || github.event.inputs.release_type == 'release'"
+        uses: actions/upload-artifact@v6
+        with:
+          name: mineadmin-mobile-release
+          path: |
+            android/app/build/outputs/apk/release/MineAdmin-*.apk
+            android/app/build/outputs/bundle/release/MineAdmin-*.aab
+          retention-days: 90
+
+      - name: Publish Full Release to GitHub Releases
+        if: "startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.release_type == 'release' && (inputs.publish_release == true || github.event.inputs.publish_release == 'true'))"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_meta.outputs.version_tag }}
+          target_commitish: ${{ github.sha }}
+          name: MineAdmin ${{ steps.release_meta.outputs.version_tag }}
+          prerelease: false
+          make_latest: "true"
+          generate_release_notes: true
+          files: |
+            android/app/build/outputs/apk/release/MineAdmin-*.apk
+            android/app/build/outputs/bundle/release/MineAdmin-*.aab

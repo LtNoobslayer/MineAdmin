@@ -1,8 +1,12 @@
 apply plugin: 'com.android.application'
 
 def ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")
-def parsedVersionCode = (ciRunNumber != null && ciRunNumber.isInteger()) ? Math.max(1, ciRunNumber.toInteger()) : 1
-def resolvedVersionName = (ciRunNumber != null && ciRunNumber.isInteger()) ? "1.0.${ciRunNumber}" : "1.0.0"
+def explicitVersionCode = System.getenv("ANDROID_VERSION_CODE")
+def parsedVersionCode = (explicitVersionCode != null && explicitVersionCode.isInteger())
+        ? Math.max(1, explicitVersionCode.toInteger())
+        : ((ciRunNumber != null && ciRunNumber.isInteger()) ? Math.max(1, ciRunNumber.toInteger()) : 1)
+def envReleaseVersion = System.getenv("RELEASE_VERSION")?.replaceFirst(/^v/, "")?.trim()
+def resolvedVersionName = (envReleaseVersion != null && !envReleaseVersion.isEmpty()) ? envReleaseVersion : "1.0.0"
 
 android {
     namespace = "com.mineadmin.mobile"
@@ -30,14 +34,30 @@ android {
                 keyPassword System.getenv("ANDROID_KEY_PASSWORD") ?: "android"
             }
         }
+        release {
+            def releaseKeystorePath = System.getenv("ANDROID_RELEASE_KEYSTORE_PATH")
+            if (releaseKeystorePath != null && !releaseKeystorePath.trim().isEmpty()) {
+                def ksFile = new File(releaseKeystorePath)
+                if (ksFile.exists()) {
+                    storeFile ksFile
+                    storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                    keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                    keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                }
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (signingConfigs.release.storeFile != null) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 }

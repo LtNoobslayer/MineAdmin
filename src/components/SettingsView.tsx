@@ -10,6 +10,7 @@ import {
   Terminal,
   Cpu,
 } from 'lucide-react';
+import packageJson from '../../package.json';
 
 interface SettingsViewProps {
   hasSandboxServer: boolean;
@@ -35,11 +36,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   return (
     <div className="max-w-4xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 pb-10 space-y-6 animate-fade-in">
       {/* Page Header */}
-      <div className="pb-4 border-b border-slate-800/80">
-        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">Settings</h1>
-        <p className="text-xs sm:text-sm text-slate-400 mt-1">
-          Configure global app preferences, destructive command safeguards, configuration backups, and on-device architecture info.
-        </p>
+      <div className="pb-4 border-b border-slate-800/80 flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">Settings</h1>
+          <p className="text-xs sm:text-sm text-slate-400 mt-1">
+            Configure global app preferences, destructive command safeguards, configuration backups, and on-device architecture info.
+          </p>
+        </div>
+        <span className="text-xs font-mono text-slate-400 shrink-0 pt-1">
+          v{packageJson.version}
+        </span>
       </div>
 
       {/* Preferences & Safety Controls */}
