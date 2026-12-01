@@ -17,3 +17,10 @@ android/local.properties
 android/capacitor-cordova-android-plugins/build/
 *.hprof
 .aistudio/
+
+# Signing keystores & private keys (never commit)
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
