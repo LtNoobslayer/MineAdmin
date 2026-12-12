@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>MineAdmin Mobile</title>
     <meta name="description" content="On-device Android Minecraft Java server manager with encrypted RCON vault, live telemetry, and player moderation." />
-    <meta name="theme-color" content="#090d10" />
+    <meta name="theme-color" content="#141518" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <meta property="og:title" content="MineAdmin Mobile" />
     <meta property="og:description" content="On-device Android Minecraft Java server manager with encrypted RCON vault, live telemetry, and player moderation." />
@@ -14,6 +14,27 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script>
+      (function() {
+        try {
+          var raw = localStorage.getItem('mineadmin_theme_v1');
+          var pref = raw ? JSON.parse(raw) : 'system';
+          var valid = ['system', 'quartz', 'stone', 'deepslate'];
+          if (valid.indexOf(pref) === -1) pref = 'system';
+          var resolved = pref === 'system'
+            ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'deepslate' : 'quartz')
+            : pref;
+          var isLight = resolved === 'quartz';
+          var root = document.documentElement;
+          root.dataset.theme = resolved;
+          root.classList.toggle('dark', !isLight);
+          root.style.colorScheme = isLight ? 'light' : 'dark';
+          var colors = { quartz: '#f5f0ea', stone: '#4b4f55', deepslate: '#141518' };
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta && colors[resolved]) meta.setAttribute('content', colors[resolved]);
+        } catch (e) {}
+      })();
+    </script>
     <script>
       // HMR is disabled in AI Studio container environment.
       // Intercept vite-hmr WebSockets to prevent transport connection failures.
@@ -76,8 +97,8 @@
         }, true);
       })();
     </script>
-    <script type="module" crossorigin src="/assets/index-BWURa-vn.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-BquhT_Km.css">
+    <script type="module" crossorigin src="/assets/index-bBYfRjzU.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DqLkvZRy.css">
   </head>
   <body>
     <div id="root"></div>

@@ -37,7 +37,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header
-      className="shrink-0 z-40 w-full border-b border-slate-800/80 bg-slate-950/95 backdrop-blur-md px-3 sm:px-6 pb-2.5 sm:pb-3"
+      className="shrink-0 z-40 w-full border-b border-th-border-soft bg-th-chrome backdrop-blur-md px-3 sm:px-6 pb-2.5 sm:pb-3"
       style={{ paddingTop: 'calc(0.75rem + max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)))' }}
     >
       <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
@@ -46,7 +46,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           {showBackButton && (
             <button
               onClick={handleBackClick}
-              className="p-1.5 -ml-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+              className="p-1.5 -ml-1 text-th-ink-subtle hover:text-th-ink rounded-lg hover:bg-th-elevated transition-colors"
               title={isSettingsOpen ? 'Back' : 'Back to Servers'}
               aria-label={isSettingsOpen ? 'Close Settings' : 'Back to Server List'}
             >
@@ -60,14 +60,14 @@ export const Navbar: React.FC<NavbarProps> = ({
               onCloseSettings?.();
               onSelectServer(null);
             }}
-            className="flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-white whitespace-nowrap"
+            className="flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-th-ink whitespace-nowrap"
           >
-            <div className="w-7 h-7 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <div className="w-7 h-7 rounded-lg bg-th-accent-tint border border-th-accent-border flex items-center justify-center text-th-accent-text">
               <Server className="w-4 h-4" />
             </div>
             <div className="flex items-center gap-1.5">
               <span>MineAdmin</span>
-              <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/60 border border-emerald-800/60 px-1.5 py-0.2 rounded">
+              <span className="text-[10px] font-mono text-th-accent-text bg-th-accent-tint border border-th-accent-border px-1.5 py-0.2 rounded">
                 Android
               </span>
             </div>
@@ -75,29 +75,29 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
 
         {/* Zone 2: Navigation / Active Server Indicator */}
-        <div className="hidden md:flex items-center gap-6 text-sm font-medium text-slate-400 whitespace-nowrap">
+        <div className="hidden md:flex items-center gap-6 text-sm font-medium text-th-ink-subtle whitespace-nowrap">
           {isSettingsOpen ? (
-            <span className="text-sm font-semibold text-white">Global Settings</span>
+            <span className="text-sm font-semibold text-th-ink">Global Settings</span>
           ) : selectedServer ? (
             <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-400" />
-              <span className="text-white font-semibold">{selectedServer.name}</span>
-              <span className="text-xs text-slate-500">
+              <span className="w-2 h-2 rounded-full bg-th-accent-text" />
+              <span className="text-th-ink font-semibold">{selectedServer.name}</span>
+              <span className="text-xs text-th-ink-dim">
                 · {selectedServer.activeHost || selectedServer.host || selectedServer.privateHost}:{selectedServer.port}
               </span>
               {!selectedServer.isSandbox && selectedServer.host && selectedServer.privateHost && (
-                <span className="text-[10px] font-mono text-cyan-300 bg-cyan-950/50 border border-cyan-800/60 px-1.5 py-0.5 rounded">
+                <span className="text-[10px] font-mono text-th-info-soft bg-th-info-tint border border-th-info-border px-1.5 py-0.5 rounded">
                   {(selectedServer.activeRoute || selectedServer.cachedStatus?.activeRoute) === 'private' ? 'LAN' : 'Public'}
                 </span>
               )}
               {selectedServer.isSandbox && (
-                <span className="ml-1 text-[11px] text-emerald-400 bg-emerald-950/40 border border-emerald-800/50 px-1.5 py-0.5 rounded">
+                <span className="ml-1 text-[11px] text-th-accent-text bg-th-accent-tint border border-th-accent-border px-1.5 py-0.5 rounded">
                   Sandbox
                 </span>
               )}
             </div>
           ) : (
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-th-ink-dim">
               Standalone Native TCP RCON · AES-256 Device Vault
             </span>
           )}
@@ -108,11 +108,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           {hasPinConfigured && onLockVault && (
             <button
               onClick={onLockVault}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-amber-300 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-th-surface hover:bg-th-elevated border border-th-border text-th-ink-muted hover:text-th-warn-soft text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
               title="Lock App with Master PIN"
               aria-label="Lock Vault"
             >
-              <Lock className="w-4 h-4 text-amber-400 shrink-0" />
+              <Lock className="w-4 h-4 text-th-warn-text shrink-0" />
               <span className="hidden sm:inline">Lock</span>
             </button>
           )}
@@ -120,11 +120,11 @@ export const Navbar: React.FC<NavbarProps> = ({
           {onOpenVaultModal && (
             <button
               onClick={onOpenVaultModal}
-              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-emerald-300 text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
+              className="p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-th-surface hover:bg-th-elevated border border-th-border text-th-ink-muted hover:text-th-accent-soft text-xs font-semibold flex items-center gap-1.5 transition-colors whitespace-nowrap"
               title="On-Device AES-256 Security Vault"
               aria-label="Security Vault"
             >
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+              <ShieldCheck className="w-4 h-4 text-th-accent-text shrink-0" />
               <span className="hidden sm:inline">Vault</span>
             </button>
           )}
@@ -134,8 +134,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={isSettingsOpen ? onCloseSettings : onOpenSettings}
               className={`hidden md:flex p-1.5 sm:px-2.5 sm:py-1.5 rounded-xl border text-xs font-semibold items-center gap-1.5 transition-colors whitespace-nowrap ${
                 isSettingsOpen
-                  ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
-                  : 'bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300 hover:text-white'
+                  ? 'bg-th-accent-tint border-th-accent-btn-border text-th-accent-soft'
+                  : 'bg-th-surface hover:bg-th-elevated border-th-border text-th-ink-muted hover:text-th-ink'
               }`}
               title="Global App Settings"
               aria-label="Settings"
@@ -147,7 +147,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={onOpenAddServer}
-            className="flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] shadow-sm shadow-emerald-950 whitespace-nowrap"
+            className="flex items-center gap-1.5 py-1.5 px-3 rounded-xl bg-th-accent-btn hover:bg-th-accent-btn-hover text-white text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] shadow-sm shadow-th-accent-shadow whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             <span className="hidden xs:inline">Add Server</span>

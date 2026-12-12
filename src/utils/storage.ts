@@ -1,10 +1,12 @@
 import { MinecraftServer, AdminMacro } from '../types/minecraft';
+import { AppThemePreference, normalizeThemePreference } from './theme';
 
 const SERVERS_STORAGE_KEY = 'mineadmin_servers_v1';
 const HISTORY_STORAGE_KEY = 'mineadmin_command_history_v1';
 const MACROS_STORAGE_KEY = 'mineadmin_macros_v1';
 const HIDE_SANDBOX_STORAGE_KEY = 'mineadmin_hide_sandbox_v1';
 const DESTRUCTIVE_GUARD_STORAGE_KEY = 'mineadmin_destructive_guard_v1';
+const THEME_STORAGE_KEY = 'mineadmin_theme_v1';
 
 /**
  * Generic LocalStorage Helpers
@@ -189,6 +191,15 @@ export function loadDestructiveGuardEnabled(): boolean {
 
 export function saveDestructiveGuardEnabled(enabled: boolean): void {
   setStorageItem(DESTRUCTIVE_GUARD_STORAGE_KEY, enabled);
+}
+
+export function loadThemePreference(): AppThemePreference {
+  const saved = getStorageItem<string>(THEME_STORAGE_KEY);
+  return normalizeThemePreference(saved);
+}
+
+export function saveThemePreference(theme: AppThemePreference): void {
+  setStorageItem(THEME_STORAGE_KEY, theme);
 }
 
 export function saveServers(servers: MinecraftServer[]): void {

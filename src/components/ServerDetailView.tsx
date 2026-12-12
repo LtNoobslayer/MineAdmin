@@ -628,33 +628,33 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
   return (
     <div className="w-full flex flex-col pb-8">
       {/* Server Header Banner */}
-      <div className="bg-slate-900/90 border-b border-slate-800/80 px-4 sm:px-6 py-3 sm:py-4">
+      <div className="bg-th-surface-soft border-b border-th-border-soft px-4 sm:px-6 py-3 sm:py-4">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div
               className={`w-3.5 h-3.5 rounded-full shrink-0 ${
-                isOnline ? 'bg-emerald-400 shadow-md shadow-emerald-400/50' : 'bg-red-500 shadow-md shadow-red-500/50'
+                isOnline ? 'bg-th-accent-text shadow-md shadow-th-accent-shadow' : 'bg-th-danger-btn shadow-md'
               }`}
             />
             <div>
               <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">{server.name}</h1>
+                <h1 className="text-xl sm:text-2xl font-bold text-th-ink tracking-tight">{server.name}</h1>
                 {server.isSandbox && (
-                  <span className="text-[10px] font-semibold text-emerald-400 bg-emerald-950/80 border border-emerald-800/80 px-2 py-0.5 rounded">
+                  <span className="text-[10px] font-semibold text-th-accent-text bg-th-accent-tint border border-th-accent-border px-2 py-0.5 rounded">
                     Sandbox Demo
                   </span>
                 )}
                 {Boolean(server.rconPassword || server.isVaultProtected) && (
                   <span
-                    className="flex items-center gap-1 text-[10px] font-semibold text-emerald-300 bg-emerald-950/80 border border-emerald-800/80 px-2 py-0.5 rounded"
+                    className="flex items-center gap-1 text-[10px] font-semibold text-th-accent-soft bg-th-accent-tint border border-th-accent-border px-2 py-0.5 rounded"
                     title="Credentials encrypted with on-device AES-256-GCM vault"
                   >
-                    <Lock className="w-3 h-3 text-emerald-400" />
+                    <Lock className="w-3 h-3 text-th-accent-text" />
                     <span>AES-256 Vault</span>
                   </span>
                 )}
               </div>
-              <p className="text-xs text-slate-400 font-mono mt-0.5 flex items-center gap-1.5 flex-wrap">
+              <p className="text-xs text-th-ink-subtle font-mono mt-0.5 flex items-center gap-1.5 flex-wrap">
                 <span>
                   {server.activeHost || server.host || server.privateHost}:{server.port} · RCON: {server.rconPort}
                 </span>
@@ -662,8 +662,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   <span
                     className={`text-[10px] px-1.5 py-0.2 rounded border ${
                       (server.activeRoute || server.cachedStatus?.activeRoute) === 'private'
-                        ? 'text-cyan-300 bg-cyan-950/60 border-cyan-800/60'
-                        : 'text-emerald-300 bg-emerald-950/60 border-emerald-800/60'
+                        ? 'text-th-info-soft bg-th-info-tint border-th-info-border'
+                        : 'text-th-accent-soft bg-th-accent-tint border-th-accent-border'
                     }`}
                   >
                     {(server.activeRoute || server.cachedStatus?.activeRoute) === 'private' ? 'LAN Route' : 'Public Route'}
@@ -675,31 +675,31 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
           {/* Quick Metrics Bar & Refresh (no horizontal scroll) */}
           <div className="flex items-center gap-2.5 w-full sm:w-auto">
-            <div className="flex-1 sm:flex-initial grid grid-cols-2 sm:flex sm:items-center gap-2.5 sm:gap-4 text-xs font-mono bg-slate-950/60 border border-slate-800 px-3 sm:px-3.5 py-2 rounded-xl">
+            <div className="flex-1 sm:flex-initial grid grid-cols-2 sm:flex sm:items-center gap-2.5 sm:gap-4 text-xs font-mono bg-th-inset-soft border border-th-border px-3 sm:px-3.5 py-2 rounded-xl">
               <div>
-                <span className="text-slate-500 block text-[10px]">PLAYERS</span>
-                <span className="text-slate-200 font-bold tabular-nums">
+                <span className="text-th-ink-dim block text-[10px]">PLAYERS</span>
+                <span className="text-th-ink-2 font-bold tabular-nums">
                   {isOnline ? `${sandboxData.players.length || status?.playersOnline || 0} / ${status?.playersMax ?? 0}` : '0 / 0'}
                 </span>
               </div>
-              <div className="hidden sm:block w-px h-6 bg-slate-800 shrink-0" />
+              <div className="hidden sm:block w-px h-6 bg-th-border shrink-0" />
               <div>
-                <span className="text-slate-500 block text-[10px]">TPS</span>
-                <span className="text-emerald-400 font-bold tabular-nums">
+                <span className="text-th-ink-dim block text-[10px]">TPS</span>
+                <span className="text-th-accent-text font-bold tabular-nums">
                   {effectiveTps !== null && effectiveTps !== undefined ? effectiveTps.toFixed(2) : '--'}
                 </span>
               </div>
-              <div className="hidden sm:block w-px h-6 bg-slate-800 shrink-0" />
+              <div className="hidden sm:block w-px h-6 bg-th-border shrink-0" />
               <div>
-                <span className="text-slate-500 block text-[10px]">VERSION</span>
-                <span className="text-slate-200 font-bold truncate max-w-[120px] block">
+                <span className="text-th-ink-dim block text-[10px]">VERSION</span>
+                <span className="text-th-ink-2 font-bold truncate max-w-[120px] block">
                   {status?.version || '--'}
                 </span>
               </div>
-              <div className="hidden sm:block w-px h-6 bg-slate-800 shrink-0" />
+              <div className="hidden sm:block w-px h-6 bg-th-border shrink-0" />
               <div>
-                <span className="text-slate-500 block text-[10px]">LATENCY</span>
-                <span className="text-cyan-400 font-bold tabular-nums">
+                <span className="text-th-ink-dim block text-[10px]">LATENCY</span>
+                <span className="text-th-info-text font-bold tabular-nums">
                   {status?.pingMs !== undefined ? `${status.pingMs}ms` : '--'}
                 </span>
               </div>
@@ -717,8 +717,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 });
               }}
               disabled={isRefreshing}
-              className={`p-2.5 shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition-colors border border-slate-700 ${
-                isRefreshing ? 'animate-spin text-emerald-400' : ''
+              className={`p-2.5 shrink-0 bg-th-elevated hover:bg-th-hover text-th-ink-muted rounded-xl transition-colors border border-th-border-strong ${
+                isRefreshing ? 'animate-spin text-th-accent-text' : ''
               }`}
               title="Refresh telemetry"
               aria-label="Refresh telemetry"
@@ -730,7 +730,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
       </div>
 
       {/* Stacked Navigation List (unified single top-to-bottom view, zero horizontal scroll) */}
-      <div className="bg-slate-950/95 border-b border-slate-800/80 px-3 sm:px-6 py-2.5">
+      <div className="bg-th-chrome border-b border-th-border-soft px-3 sm:px-6 py-2.5">
         <div className="max-w-7xl mx-auto flex flex-col md:grid md:grid-cols-5 gap-1.5 md:gap-2">
           {[
             { id: 'overview', label: 'Status & Metrics', icon: Activity },
@@ -747,8 +747,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 onClick={() => handleTabSelect(tab.id)}
                 className={`w-full flex items-center justify-between gap-2 py-2.5 px-3.5 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
                   isActive
-                    ? 'bg-emerald-600 border-emerald-500 text-white shadow-sm'
-                    : 'bg-slate-900/70 border-slate-800/80 text-slate-300 hover:text-white hover:bg-slate-800/70'
+                    ? 'bg-th-accent-btn border-th-accent-btn-border text-white shadow-sm'
+                    : 'bg-th-surface-card border-th-border-soft text-th-ink-muted hover:text-th-ink hover:bg-th-elevated'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
@@ -758,7 +758,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 {tab.count !== undefined && (
                   <span
                     className={`text-[11px] font-mono tabular-nums shrink-0 ${
-                      isActive ? 'text-emerald-100' : 'text-slate-400'
+                      isActive ? 'text-white/90' : 'text-th-ink-subtle'
                     }`}
                   >
                     {tab.count}
@@ -778,9 +778,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         {activeTab === 'overview' && (
           <div className="space-y-5 animate-fade-in">
             {/* MOTD Card */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5">
-              <span className="text-xs text-slate-400 font-semibold block mb-2">Message of the Day (MOTD)</span>
-              <div className="p-3.5 bg-slate-950 border border-slate-800/90 rounded-xl font-mono text-sm leading-relaxed">
+            <div className="bg-th-surface border border-th-border rounded-2xl p-4 sm:p-5">
+              <span className="text-xs text-th-ink-subtle font-semibold block mb-2">Message of the Day (MOTD)</span>
+              <div className="p-3.5 bg-th-inset border border-th-border rounded-xl font-mono text-sm leading-relaxed">
                 <MinecraftFormattedText text={status?.motd || 'A Minecraft Server'} />
               </div>
             </div>
@@ -788,58 +788,58 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             {/* Performance KPI Grid - Consistent Across All Server Types */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {/* Card 1: Server Software & Version (Always Shown) */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-slate-400 mb-1">
+              <div className="bg-th-surface border border-th-border rounded-2xl p-4">
+                <div className="flex items-center justify-between text-th-ink-subtle mb-1">
                   <span className="text-xs font-medium">Server Software</span>
-                  <ServerIcon className="w-4 h-4 text-emerald-400" />
+                  <ServerIcon className="w-4 h-4 text-th-accent-text" />
                 </div>
-                <div className="text-lg sm:text-xl font-bold font-mono text-white truncate">
+                <div className="text-lg sm:text-xl font-bold font-mono text-th-ink truncate">
                   {status?.version || '--'}
                 </div>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-th-ink-dim">
                   {status?.protocol ? `Protocol ${status.protocol}` : 'Standard TCP Handshake'}
                 </span>
               </div>
 
               {/* Card 2: Ticks Per Second (Always Shown) */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-slate-400 mb-1">
+              <div className="bg-th-surface border border-th-border rounded-2xl p-4">
+                <div className="flex items-center justify-between text-th-ink-subtle mb-1">
                   <span className="text-xs font-medium">Ticks Per Second</span>
-                  <Activity className="w-4 h-4 text-emerald-400" />
+                  <Activity className="w-4 h-4 text-th-accent-text" />
                 </div>
-                <div className="text-2xl font-bold font-mono text-emerald-400 tabular-nums">
+                <div className="text-2xl font-bold font-mono text-th-accent-text tabular-nums">
                   {effectiveTps !== null && effectiveTps !== undefined ? effectiveTps.toFixed(2) : '--'}
                 </div>
-                <span className="text-[11px] text-slate-500">
+                <span className="text-[11px] text-th-ink-dim">
                   {effectiveTps !== null && effectiveTps !== undefined ? 'Target: 20.00 TPS' : 'Awaiting RCON /tick poll'}
                 </span>
               </div>
 
               {/* Card 3: Network Latency */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-slate-400 mb-1">
+              <div className="bg-th-surface border border-th-border rounded-2xl p-4">
+                <div className="flex items-center justify-between text-th-ink-subtle mb-1">
                   <span className="text-xs font-medium">Network Latency</span>
-                  <Wifi className="w-4 h-4 text-cyan-400" />
+                  <Wifi className="w-4 h-4 text-th-info-text" />
                 </div>
-                <div className="text-2xl font-bold font-mono text-cyan-400 tabular-nums">
+                <div className="text-2xl font-bold font-mono text-th-info-text tabular-nums">
                   {status?.pingMs !== undefined ? `${status.pingMs}ms` : '--'}
                 </div>
-                <span className="text-[11px] text-slate-500">Measured TCP handshake ping</span>
+                <span className="text-[11px] text-th-ink-dim">Measured TCP handshake ping</span>
               </div>
 
               {/* Card 4: Connected Players */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                <div className="flex items-center justify-between text-slate-400 mb-1">
+              <div className="bg-th-surface border border-th-border rounded-2xl p-4">
+                <div className="flex items-center justify-between text-th-ink-subtle mb-1">
                   <span className="text-xs font-medium">Online Player Load</span>
-                  <Users className="w-4 h-4 text-purple-400" />
+                  <Users className="w-4 h-4 text-th-purple-text" />
                 </div>
-                <div className="text-2xl font-bold font-mono text-slate-200 tabular-nums">
+                <div className="text-2xl font-bold font-mono text-th-ink-2 tabular-nums">
                   {sandboxData.players.length || status?.playersOnline || 0}
-                  <span className="text-sm text-slate-500 ml-1">/ {status?.playersMax ?? 0}</span>
+                  <span className="text-sm text-th-ink-dim ml-1">/ {status?.playersMax ?? 0}</span>
                 </div>
-                <div className="w-full bg-slate-950 h-1.5 rounded-full mt-2 overflow-hidden">
+                <div className="w-full bg-th-inset h-1.5 rounded-full mt-2 overflow-hidden">
                   <div
-                    className="bg-purple-500 h-full rounded-full transition-all"
+                    className="bg-th-purple-text h-full rounded-full transition-all"
                     style={{
                       width: `${Math.min(100, Math.round(((sandboxData.players.length || status?.playersOnline || 0) / (status?.playersMax || 1)) * 100))}%`,
                     }}
@@ -849,17 +849,17 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
               {/* Optional live telemetry - only rendered if actually reported */}
               {status?.memoryUsedMb !== undefined && (
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                  <div className="flex items-center justify-between text-slate-400 mb-1">
+                <div className="bg-th-surface border border-th-border rounded-2xl p-4">
+                  <div className="flex items-center justify-between text-th-ink-subtle mb-1">
                     <span className="text-xs font-medium">Memory Allocation</span>
-                    <HardDrive className="w-4 h-4 text-cyan-400" />
+                    <HardDrive className="w-4 h-4 text-th-info-text" />
                   </div>
-                  <div className="text-2xl font-bold font-mono text-slate-200 tabular-nums">
-                    {Math.round(status.memoryUsedMb / 1024)}GB <span className="text-sm text-slate-400">/ {Math.round((status.memoryMaxMb || 8192) / 1024)}GB</span>
+                  <div className="text-2xl font-bold font-mono text-th-ink-2 tabular-nums">
+                    {Math.round(status.memoryUsedMb / 1024)}GB <span className="text-sm text-th-ink-subtle">/ {Math.round((status.memoryMaxMb || 8192) / 1024)}GB</span>
                   </div>
-                  <div className="w-full bg-slate-950 h-1.5 rounded-full mt-2 overflow-hidden">
+                  <div className="w-full bg-th-inset h-1.5 rounded-full mt-2 overflow-hidden">
                     <div
-                      className="bg-cyan-500 h-full rounded-full transition-all"
+                      className="bg-th-info-btn h-full rounded-full transition-all"
                       style={{ width: `${Math.round((status.memoryUsedMb / (status.memoryMaxMb || 8192)) * 100)}%` }}
                     />
                   </div>
@@ -867,47 +867,47 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               )}
 
               {status?.cpuPercent !== undefined && (
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                  <div className="flex items-center justify-between text-slate-400 mb-1">
+                <div className="bg-th-surface border border-th-border rounded-2xl p-4">
+                  <div className="flex items-center justify-between text-th-ink-subtle mb-1">
                     <span className="text-xs font-medium">CPU Utilization</span>
-                    <Cpu className="w-4 h-4 text-purple-400" />
+                    <Cpu className="w-4 h-4 text-th-purple-text" />
                   </div>
-                  <div className="text-2xl font-bold font-mono text-slate-200 tabular-nums">
+                  <div className="text-2xl font-bold font-mono text-th-ink-2 tabular-nums">
                     {status.cpuPercent}%
                   </div>
-                  <span className="text-[11px] text-slate-500">Reported thread load</span>
+                  <span className="text-[11px] text-th-ink-dim">Reported thread load</span>
                 </div>
               )}
 
               {status?.uptime !== undefined && (
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                  <div className="flex items-center justify-between text-slate-400 mb-1">
+                <div className="bg-th-surface border border-th-border rounded-2xl p-4">
+                  <div className="flex items-center justify-between text-th-ink-subtle mb-1">
                     <span className="text-xs font-medium">Uptime</span>
-                    <Clock className="w-4 h-4 text-amber-400" />
+                    <Clock className="w-4 h-4 text-th-warn-text" />
                   </div>
-                  <div className="text-2xl font-bold font-mono text-slate-200 truncate">
+                  <div className="text-2xl font-bold font-mono text-th-ink-2 truncate">
                     {status.uptime}
                   </div>
-                  <span className="text-[11px] text-slate-500">Continuous runtime</span>
+                  <span className="text-[11px] text-th-ink-dim">Continuous runtime</span>
                 </div>
               )}
             </div>
 
             {/* World Conditions & Quick Control Strip */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5">
+              <div className="bg-th-surface border border-th-border rounded-2xl p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Sun className="w-4 h-4 text-amber-400" />
+                  <h3 className="text-sm font-bold text-th-ink flex items-center gap-2">
+                    <Sun className="w-4 h-4 text-th-warn-text" />
                     <span>World State & Atmosphere</span>
                   </h3>
                   <div className="flex items-center gap-1.5">
-                    <Compass className="w-3.5 h-3.5 text-cyan-400" />
+                    <Compass className="w-3.5 h-3.5 text-th-info-text" />
                     <select
                       value={activeWorld}
                       onChange={(e) => handleSelectActiveWorld(e.target.value)}
                       aria-label="Target world for quick actions"
-                      className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] font-mono text-cyan-300 focus:outline-none focus:border-cyan-500 max-w-[170px]"
+                      className="bg-th-inset border border-th-border rounded-lg px-2 py-1 text-[11px] font-mono text-th-info-soft focus:outline-none focus:border-th-info-btn max-w-[170px]"
                     >
                       {designatedWorlds.map((world) => (
                         <option key={world} value={world}>
@@ -919,47 +919,47 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 </div>
                 <div className="space-y-3">
                   {/* Weather Controls (Java Edition has no /weather query RCON command) */}
-                  <div className="flex items-center justify-between gap-2 p-3 bg-slate-950 rounded-xl text-xs">
+                  <div className="flex items-center justify-between gap-2 p-3 bg-th-inset rounded-xl text-xs">
                     <div>
-                      <span className="text-slate-400 block mb-0.5">Weather Controls</span>
+                      <span className="text-th-ink-subtle block mb-0.5">Weather Controls</span>
                       {server.isSandbox && status?.weather ? (
                         <div className="flex items-center gap-1.5 mt-0.5">
                           {status.weather === 'thunder' ? (
-                            <span className="text-purple-400 font-semibold flex items-center gap-1">
+                            <span className="text-th-purple-text font-semibold flex items-center gap-1">
                               <CloudLightning className="w-3.5 h-3.5" /> Thunderstorm
                             </span>
                           ) : status.weather === 'rain' ? (
-                            <span className="text-cyan-400 font-semibold flex items-center gap-1">
+                            <span className="text-th-info-text font-semibold flex items-center gap-1">
                               <CloudRain className="w-3.5 h-3.5" /> Raining
                             </span>
                           ) : (
-                            <span className="text-amber-400 font-semibold flex items-center gap-1">
+                            <span className="text-th-warn-text font-semibold flex items-center gap-1">
                               <Sun className="w-3.5 h-3.5" /> Clear Skies
                             </span>
                           )}
                         </div>
                       ) : (
-                        <span className="text-slate-500 text-[11px]">Set server weather via RCON</span>
+                        <span className="text-th-ink-dim text-[11px]">Set server weather via RCON</span>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         onClick={() => executeAndLog(`/weather ${activeWorld} clear`)}
-                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
+                        className="text-[11px] px-2 py-1 bg-th-elevated hover:bg-th-hover text-th-ink-2 rounded-lg transition-colors border border-th-border-strong"
                         title="Set clear weather"
                       >
                         Clear
                       </button>
                       <button
                         onClick={() => executeAndLog(`/weather ${activeWorld} rain`)}
-                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
+                        className="text-[11px] px-2 py-1 bg-th-elevated hover:bg-th-hover text-th-ink-2 rounded-lg transition-colors border border-th-border-strong"
                         title="Set rain"
                       >
                         Rain
                       </button>
                       <button
                         onClick={() => executeAndLog(`/weather ${activeWorld} thunder`)}
-                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
+                        className="text-[11px] px-2 py-1 bg-th-elevated hover:bg-th-hover text-th-ink-2 rounded-lg transition-colors border border-th-border-strong"
                         title="Set thunderstorm"
                       >
                         Thunder
@@ -968,27 +968,27 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   </div>
 
                   {/* World Time - Real daytime ticks (fetched once on metrics entry or manual refresh) */}
-                  <div className="flex items-center justify-between p-3 bg-slate-950 rounded-xl text-xs">
+                  <div className="flex items-center justify-between p-3 bg-th-inset rounded-xl text-xs">
                     <div>
-                      <span className="text-slate-400 block mb-0.5">World Time</span>
+                      <span className="text-th-ink-subtle block mb-0.5">World Time</span>
                       {effectiveTimeTicks !== null && effectiveTimeTicks !== undefined ? (
-                        <span className="text-slate-200 font-mono font-semibold capitalize block mt-0.5">
+                        <span className="text-th-ink-2 font-mono font-semibold capitalize block mt-0.5">
                           {effectiveTimeOfDay || 'Daytime'} ({effectiveTimeTicks} ticks)
                         </span>
                       ) : (
-                        <span className="text-slate-500 text-[11px]">Tap refresh to sync · Quick Actions Available</span>
+                        <span className="text-th-ink-dim text-[11px]">Tap refresh to sync · Quick Actions Available</span>
                       )}
                     </div>
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => executeAndLog(`/time set day ${activeWorld}`)}
-                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
+                        className="text-[11px] px-2 py-1 bg-th-elevated hover:bg-th-hover text-th-ink-2 rounded-lg transition-colors border border-th-border-strong"
                       >
                         Set Day
                       </button>
                       <button
                         onClick={() => executeAndLog(`/time set night ${activeWorld}`)}
-                        className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
+                        className="text-[11px] px-2 py-1 bg-th-elevated hover:bg-th-hover text-th-ink-2 rounded-lg transition-colors border border-th-border-strong"
                       >
                         Set Night
                       </button>
@@ -996,13 +996,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   </div>
 
                   {/* World Spawn Point - Fully Editable In-Place */}
-                  <div className="p-3 bg-slate-950 rounded-xl text-xs space-y-2">
+                  <div className="p-3 bg-th-inset rounded-xl text-xs space-y-2">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-cyan-400 shrink-0" />
+                        <MapPin className="w-4 h-4 text-th-info-text shrink-0" />
                         <div>
-                          <span className="text-slate-300 font-semibold block">World Spawn Point</span>
-                          <span className="text-[10px] text-slate-500">Destination for spawn warps & player respawns</span>
+                          <span className="text-th-ink-muted font-semibold block">World Spawn Point</span>
+                          <span className="text-[10px] text-th-ink-dim">Destination for spawn warps & player respawns</span>
                         </div>
                       </div>
 
@@ -1018,7 +1018,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                                     ).command
                                   )
                                 }
-                                className="text-[11px] px-2 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg transition-colors border border-slate-700"
+                                className="text-[11px] px-2 py-1 bg-th-elevated hover:bg-th-hover text-th-ink-2 rounded-lg transition-colors border border-th-border-strong"
                                 title="Teleport all players to world spawn coordinates"
                               >
                                 TP All
@@ -1026,7 +1026,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                             )}
                             <button
                               onClick={startEditSpawn}
-                              className="text-[11px] px-2.5 py-1 bg-cyan-950/50 hover:bg-cyan-900/60 border border-cyan-800/60 text-cyan-300 rounded-lg transition-colors flex items-center gap-1"
+                              className="text-[11px] px-2.5 py-1 bg-th-info-tint hover:bg-th-info-tint-hover border border-th-info-border text-th-info-soft rounded-lg transition-colors flex items-center gap-1"
                             >
                               <Edit2 className="w-3 h-3" />
                               <span>{effectiveWorldSpawn ? 'Edit Spawn' : 'Configure Spawn'}</span>
@@ -1037,56 +1037,56 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     </div>
 
                     {!isEditingSpawn ? (
-                      <div className="flex items-center justify-between pt-1 border-t border-slate-900">
+                      <div className="flex items-center justify-between pt-1 border-t border-th-border-soft">
                         {effectiveWorldSpawn ? (
                           <div className="flex items-center gap-3 font-mono">
-                            <span className="text-cyan-300 font-semibold">
+                            <span className="text-th-info-soft font-semibold">
                               X: {effectiveWorldSpawn.x} · Y: {effectiveWorldSpawn.y} · Z: {effectiveWorldSpawn.z}
                             </span>
                           </div>
                         ) : (
-                          <span className="text-slate-500 italic">
+                          <span className="text-th-ink-dim italic">
                             Not configured. Tap "Configure Spawn" to set coordinates.
                           </span>
                         )}
                         {spawnSavedNotice && (
-                          <span className="text-emerald-400 font-medium text-[11px] flex items-center gap-1 animate-fade-in">
+                          <span className="text-th-accent-text font-medium text-[11px] flex items-center gap-1 animate-fade-in">
                             <Check className="w-3 h-3" /> Spawn updated!
                           </span>
                         )}
                       </div>
                     ) : (
-                      <div className="pt-2 border-t border-slate-900 space-y-2.5 animate-fade-in">
+                      <div className="pt-2 border-t border-th-border-soft space-y-2.5 animate-fade-in">
                         <div className="grid grid-cols-3 gap-2">
                           <div>
-                            <label className="text-[10px] text-slate-400 block mb-0.5">X Coordinate</label>
+                            <label className="text-[10px] text-th-ink-subtle block mb-0.5">X Coordinate</label>
                             <input
                               type="number"
                               value={spawnX}
                               onChange={(e) => setSpawnX(e.target.value)}
                               placeholder="e.g. 100"
-                              className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-cyan-500"
+                              className="w-full bg-th-surface border border-th-border rounded-lg px-2.5 py-1.5 text-xs text-th-ink font-mono placeholder:text-th-ink-dim focus:outline-none focus:border-th-info-btn"
                               autoFocus
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] text-slate-400 block mb-0.5">Y Coordinate</label>
+                            <label className="text-[10px] text-th-ink-subtle block mb-0.5">Y Coordinate</label>
                             <input
                               type="number"
                               value={spawnY}
                               onChange={(e) => setSpawnY(e.target.value)}
                               placeholder="e.g. 64"
-                              className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-cyan-500"
+                              className="w-full bg-th-surface border border-th-border rounded-lg px-2.5 py-1.5 text-xs text-th-ink font-mono placeholder:text-th-ink-dim focus:outline-none focus:border-th-info-btn"
                             />
                           </div>
                           <div>
-                            <label className="text-[10px] text-slate-400 block mb-0.5">Z Coordinate</label>
+                            <label className="text-[10px] text-th-ink-subtle block mb-0.5">Z Coordinate</label>
                             <input
                               type="number"
                               value={spawnZ}
                               onChange={(e) => setSpawnZ(e.target.value)}
                               placeholder="e.g. -200"
-                              className="w-full bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-cyan-500"
+                              className="w-full bg-th-surface border border-th-border rounded-lg px-2.5 py-1.5 text-xs text-th-ink font-mono placeholder:text-th-ink-dim focus:outline-none focus:border-th-info-btn"
                             />
                           </div>
                         </div>
@@ -1097,10 +1097,10 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                             id="alsoSetWorldSpawn"
                             checked={alsoSendSetWorldSpawn}
                             onChange={(e) => setAlsoSendSetWorldSpawn(e.target.checked)}
-                            className="w-3.5 h-3.5 accent-cyan-500 rounded cursor-pointer"
+                            className="w-3.5 h-3.5 accent-cyan-600 rounded cursor-pointer"
                           />
-                          <label htmlFor="alsoSetWorldSpawn" className="text-[11px] text-slate-400 cursor-pointer">
-                            Also execute <code className="text-cyan-300">/setworldspawn</code> over RCON
+                          <label htmlFor="alsoSetWorldSpawn" className="text-[11px] text-th-ink-subtle cursor-pointer">
+                            Also execute <code className="text-th-info-soft">/setworldspawn</code> over RCON
                           </label>
                         </div>
 
@@ -1109,7 +1109,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                             <button
                               type="button"
                               onClick={clearSpawnPoint}
-                              className="text-[11px] px-2.5 py-1 text-red-400 hover:text-red-300 hover:bg-red-950/40 rounded-lg transition-colors mr-auto"
+                              className="text-[11px] px-2.5 py-1 text-th-danger-text hover:text-th-danger-soft hover:bg-th-danger-tint rounded-lg transition-colors mr-auto"
                             >
                               Clear
                             </button>
@@ -1117,14 +1117,14 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setIsEditingSpawn(false)}
-                            className="text-[11px] px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg transition-colors"
+                            className="text-[11px] px-2.5 py-1 bg-th-elevated hover:bg-th-hover text-th-ink-muted rounded-lg transition-colors"
                           >
                             Cancel
                           </button>
                           <button
                             type="button"
                             onClick={saveSpawnPoint}
-                            className="text-[11px] px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white font-semibold rounded-lg transition-colors flex items-center gap-1 shadow-sm active:scale-[0.98]"
+                            className="text-[11px] px-3 py-1 bg-th-info-btn hover:bg-th-info-btn-hover text-white font-semibold rounded-lg transition-colors flex items-center gap-1 shadow-sm active:scale-[0.98]"
                           >
                             <Check className="w-3 h-3" />
                             <span>Save Spawn</span>
@@ -1137,13 +1137,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               </div>
 
               {/* Fast Emergency Admin Actions */}
-              <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+              <div className="bg-th-surface border border-th-border rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
                 <div>
-                  <h3 className="text-sm font-bold text-white mb-2 flex items-center gap-2">
-                    <Zap className="w-4 h-4 text-emerald-400" />
+                  <h3 className="text-sm font-bold text-th-ink mb-2 flex items-center gap-2">
+                    <Zap className="w-4 h-4 text-th-accent-text" />
                     <span>Quick Emergency Actions</span>
                   </h3>
-                  <p className="text-xs text-slate-400 mb-4">
+                  <p className="text-xs text-th-ink-subtle mb-4">
                     Instantly broadcast or trigger critical maintenance operations with automatic safety interception.
                   </p>
                 </div>
@@ -1151,15 +1151,15 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     onClick={onOpenBroadcast}
-                    className="py-2.5 px-3 bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+                    className="py-2.5 px-3 bg-th-accent-tint hover:bg-th-accent-tint-hover border border-th-accent-border text-th-accent-soft rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
                   >
-                    <Megaphone className="w-4 h-4 text-emerald-400" />
+                    <Megaphone className="w-4 h-4 text-th-accent-text" />
                     <span>Broadcast Alert</span>
                   </button>
 
                   <button
                     onClick={() => executeAndLog('/save-all')}
-                    className="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+                    className="py-2.5 px-3 bg-th-elevated hover:bg-th-hover border border-th-border-strong text-th-ink-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
                   >
                     <span>Force World Save</span>
                   </button>
@@ -1170,7 +1170,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                         ? onTriggerDestructiveCommand('/reload confirm')
                         : executeAndLog('/reload confirm')
                     }
-                    className="py-2.5 px-3 bg-amber-950/40 hover:bg-amber-900/60 border border-amber-800/50 text-amber-300 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+                    className="py-2.5 px-3 bg-th-warn-tint hover:bg-th-warn-tint-hover border border-th-warn-border text-th-warn-soft rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
                   >
                     <RotateCcw className="w-4 h-4" />
                     <span>Reload Plugins</span>
@@ -1182,7 +1182,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                         ? onTriggerDestructiveCommand('/stop')
                         : executeAndLog('/stop')
                     }
-                    className="py-2.5 px-3 bg-red-950/50 hover:bg-red-900/70 border border-red-800/60 text-red-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
+                    className="py-2.5 px-3 bg-th-danger-tint hover:bg-th-danger-tint-hover border border-th-danger-border text-th-danger-soft rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-colors active:scale-[0.98]"
                   >
                     <span>Stop Server</span>
                   </button>
@@ -1198,7 +1198,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         {activeTab === 'console' && (
           <div className="space-y-2.5 animate-fade-in">
             {/* Console Toolbar: Filters & Sync */}
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 p-2 sm:p-2.5 rounded-xl">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-th-surface-soft border border-th-border p-2 sm:p-2.5 rounded-xl">
               {/* Level Filter Buttons */}
               <div className="flex flex-wrap items-center gap-1">
                 {(['ALL', 'INFO', 'WARN', 'ERROR', 'CHAT'] as const).map((lvl) => (
@@ -1207,8 +1207,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     onClick={() => setLogFilter(lvl)}
                     className={`py-1 px-2 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors ${
                       logFilter === lvl
-                        ? 'bg-slate-800 text-white shadow-sm border border-slate-700'
-                        : 'text-slate-400 hover:text-white'
+                        ? 'bg-th-elevated text-th-ink shadow-sm border border-th-border-strong'
+                        : 'text-th-ink-subtle hover:text-th-ink'
                     }`}
                   >
                     {lvl}
@@ -1223,10 +1223,10 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     executeAndLog('/list');
                     fetchServerDetails();
                   }}
-                  className="text-[11px] sm:text-xs px-2 py-1 rounded-lg border bg-slate-800 border-slate-700 text-slate-300 hover:text-white flex items-center gap-1 transition-colors"
+                  className="text-[11px] sm:text-xs px-2 py-1 rounded-lg border bg-th-elevated border-th-border-strong text-th-ink-muted hover:text-th-ink flex items-center gap-1 transition-colors"
                   title="Query /list via RCON to test connection and log active players"
                 >
-                  <RefreshCw className={`w-3 h-3 ${isSyncingLive ? 'animate-spin text-emerald-400' : ''}`} />
+                  <RefreshCw className={`w-3 h-3 ${isSyncingLive ? 'animate-spin text-th-accent-text' : ''}`} />
                   <span className="hidden sm:inline">Sync</span> /list
                 </button>
                 <button
@@ -1234,8 +1234,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   onClick={() => setIsAutoScroll(!isAutoScroll)}
                   className={`text-[11px] sm:text-xs px-2 py-1 rounded-lg border transition-colors ${
                     isAutoScroll
-                      ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-300'
-                      : 'bg-slate-800 border-slate-700 text-slate-400'
+                      ? 'bg-th-accent-tint border-th-accent-border text-th-accent-soft'
+                      : 'bg-th-elevated border-th-border-strong text-th-ink-subtle'
                   }`}
                   title="Toggle auto-scroll to latest log"
                 >
@@ -1245,16 +1245,16 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             </div>
 
             {/* Console World / Dimension Context Bar */}
-            <div className="bg-slate-900/90 border border-slate-800 px-2.5 py-2 rounded-xl shrink-0 space-y-2">
+            <div className="bg-th-surface-soft border border-th-border px-2.5 py-2 rounded-xl shrink-0 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                  <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                  <span className="text-[11px] text-slate-400 shrink-0 hidden sm:inline">World:</span>
+                  <Compass className="w-3.5 h-3.5 text-th-info-text shrink-0" />
+                  <span className="text-[11px] text-th-ink-subtle shrink-0 hidden sm:inline">World:</span>
                   <select
                     value={activeWorld}
                     onChange={(e) => handleSelectActiveWorld(e.target.value)}
                     aria-label="Active console world or dimension"
-                    className="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-[11px] font-mono text-cyan-300 focus:outline-none focus:border-cyan-500 min-w-0 max-w-[185px] sm:max-w-[240px]"
+                    className="bg-th-inset border border-th-border rounded-lg px-2 py-1 text-[11px] font-mono text-th-info-soft focus:outline-none focus:border-th-info-btn min-w-0 max-w-[185px] sm:max-w-[240px]"
                   >
                     {designatedWorlds.map((world) => (
                       <option key={world} value={world}>
@@ -1265,7 +1265,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsAddingWorld((prev) => !prev)}
-                    className="p-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 hover:text-white transition-colors shrink-0"
+                    className="p-1 rounded-lg bg-th-elevated hover:bg-th-hover border border-th-border-strong text-th-ink-muted hover:text-th-ink transition-colors shrink-0"
                     title="Designate a new world or dimension name"
                     aria-label="Add world name"
                   >
@@ -1274,7 +1274,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 </div>
 
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[10px] font-mono text-slate-400 bg-slate-950 border border-slate-800 px-2 py-1 rounded-lg">
+                  <span className="text-[10px] font-mono text-th-ink-subtle bg-th-inset border border-th-border px-2 py-1 rounded-lg">
                     v{resolvedVersion.label}
                   </span>
                   <button
@@ -1282,8 +1282,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     onClick={handleToggleAutoWorld}
                     className={`text-[11px] px-2 py-1 rounded-lg border font-medium transition-colors ${
                       autoApplyWorld
-                        ? 'bg-cyan-950/50 border-cyan-700/60 text-cyan-300'
-                        : 'bg-slate-800 border-slate-700 text-slate-400'
+                        ? 'bg-th-info-tint border-th-info-border text-th-info-soft'
+                        : 'bg-th-elevated border-th-border-strong text-th-ink-subtle'
                     }`}
                     title="Automatically populate selected world on console commands like /time, /weather, and /locate"
                   >
@@ -1293,7 +1293,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               </div>
 
               {isAddingWorld && (
-                <div className="flex items-center gap-1.5 pt-1 border-t border-slate-800/80 animate-fade-in">
+                <div className="flex items-center gap-1.5 pt-1 border-t border-th-border-soft animate-fade-in">
                   <input
                     type="text"
                     value={quickWorldInput}
@@ -1305,13 +1305,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                       }
                     }}
                     placeholder="World / dimension key (e.g. world_nether, mod:dim)"
-                    className="flex-1 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500"
+                    className="flex-1 bg-th-inset border border-th-border rounded-lg px-2.5 py-1 text-xs font-mono text-th-ink placeholder:text-th-ink-dim focus:outline-none focus:border-th-info-btn"
                     autoFocus
                   />
                   <button
                     type="button"
                     onClick={() => handleAddDesignatedWorld()}
-                    className="px-2.5 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-semibold transition-colors"
+                    className="px-2.5 py-1 bg-th-info-btn hover:bg-th-info-btn-hover text-white rounded-lg text-xs font-semibold transition-colors"
                   >
                     Save
                   </button>
@@ -1320,39 +1320,39 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             </div>
 
             {/* Terminal Output Window (flows cleanly within single top-to-bottom view) */}
-            <div className="min-h-[220px] bg-slate-950 border border-slate-800/90 rounded-2xl p-3 sm:p-4 font-mono text-xs space-y-1.5 shadow-inner">
+            <div className="min-h-[220px] bg-th-inset border border-th-border rounded-2xl p-3 sm:p-4 font-mono text-xs space-y-1.5 shadow-inner">
               {filteredLogs.length === 0 ? (
-                <div className="py-12 flex items-center justify-center text-slate-500 italic">
+                <div className="py-12 flex items-center justify-center text-th-ink-dim italic">
                   No log entries matching filter "{logFilter}"
                 </div>
               ) : (
                 filteredLogs.map((log) => {
-                  let badgeColor = 'text-slate-400';
-                  if (log.level === 'WARN') badgeColor = 'text-amber-400';
-                  if (log.level === 'ERROR') badgeColor = 'text-red-400';
-                  if (log.level === 'CHAT') badgeColor = 'text-cyan-400';
-                  if (log.level === 'COMMAND') badgeColor = 'text-purple-400';
+                  let badgeColor = 'text-th-ink-subtle';
+                  if (log.level === 'WARN') badgeColor = 'text-th-warn-text';
+                  if (log.level === 'ERROR') badgeColor = 'text-th-danger-text';
+                  if (log.level === 'CHAT') badgeColor = 'text-th-info-text';
+                  if (log.level === 'COMMAND') badgeColor = 'text-th-purple-text';
 
                   return (
                     <div
                       key={log.id}
-                      className="group flex items-start justify-between gap-2 py-0.5 hover:bg-slate-900/60 rounded px-1 -mx-1"
+                      className="group flex items-start justify-between gap-2 py-0.5 hover:bg-th-surface-card rounded px-1 -mx-1"
                     >
                       <div className="break-all leading-relaxed">
-                        <span className="text-slate-500 mr-2 select-none">[{log.timestamp}]</span>
+                        <span className="text-th-ink-dim mr-2 select-none">[{log.timestamp}]</span>
                         <span className={`font-semibold mr-2 select-none ${badgeColor}`}>
                           [{log.level}]
                         </span>
-                        <span className={log.level === 'COMMAND' ? 'text-emerald-300 font-semibold' : 'text-slate-200'}>
+                        <span className={log.level === 'COMMAND' ? 'text-th-accent-soft font-semibold' : 'text-th-ink-2'}>
                           <MinecraftFormattedText text={log.text} />
                         </span>
                       </div>
                       <button
                         onClick={() => copyLogText(log.id, `[${log.timestamp}] [${log.level}] ${log.text}`)}
-                        className="opacity-0 group-hover:opacity-100 p-1 text-slate-500 hover:text-white rounded transition-opacity shrink-0"
+                        className="opacity-0 group-hover:opacity-100 p-1 text-th-ink-dim hover:text-th-ink rounded transition-opacity shrink-0"
                         title="Copy log entry"
                       >
-                        {copiedLogId === log.id ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copiedLogId === log.id ? <Check className="w-3.5 h-3.5 text-th-accent-text" /> : <Copy className="w-3.5 h-3.5" />}
                       </button>
                     </div>
                   );
@@ -1363,8 +1363,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
             {/* Dynamic Slash / Console Help Autocomplete Suggestions Bar */}
             {suggestions.length > 0 && (commandInput.startsWith('/') || commandInput.startsWith('?')) && (
-              <div className="bg-slate-900 border border-emerald-500/30 rounded-xl p-2 shadow-xl animate-fade-in">
-                <div className="flex items-center justify-between text-[11px] text-slate-400 px-1 mb-1 font-mono">
+              <div className="bg-th-surface border border-th-accent-border rounded-xl p-2 shadow-xl animate-fade-in">
+                <div className="flex items-center justify-between text-[11px] text-th-ink-subtle px-1 mb-1 font-mono">
                   <span>Autocomplete (MC {resolvedVersion.label} · Tap to insert)</span>
                   <span>{suggestions.length} matches</span>
                 </div>
@@ -1374,26 +1374,26 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                       key={`${sug.text}_${idx}`}
                       type="button"
                       onClick={() => applySuggestion(sug)}
-                      className="py-1 px-2.5 rounded-lg bg-slate-950 hover:bg-emerald-950/60 border border-slate-800 hover:border-emerald-600/60 text-xs font-mono text-left transition-colors flex items-center gap-1.5"
+                      className="py-1 px-2.5 rounded-lg bg-th-inset hover:bg-th-accent-tint border border-th-border hover:border-th-accent-border text-xs font-mono text-left transition-colors flex items-center gap-1.5"
                     >
                       <span
                         className={`font-bold ${
                           sug.category === 'world'
-                            ? 'text-cyan-300'
+                            ? 'text-th-info-soft'
                             : sug.category === 'player'
-                            ? 'text-purple-300'
-                            : 'text-emerald-400'
+                            ? 'text-th-purple-soft'
+                            : 'text-th-accent-text'
                         }`}
                       >
                         {sug.displayText}
                       </span>
                       {sug.requiresWorldContext && (
-                        <span className="text-[9px] px-1 py-0.2 rounded bg-cyan-950/60 border border-cyan-800/60 text-cyan-300">
+                        <span className="text-[9px] px-1 py-0.2 rounded bg-th-info-tint border border-th-info-border text-th-info-soft">
                           world
                         </span>
                       )}
                       {sug.description && (
-                        <span className="text-[10px] text-slate-500 hidden sm:inline">· {sug.description}</span>
+                        <span className="text-[10px] text-th-ink-dim hidden sm:inline">· {sug.description}</span>
                       )}
                     </button>
                   ))}
@@ -1403,37 +1403,37 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
             {/* Console Translation Preview (`/help` -> `?`) */}
             {consoleTranslation.wasTranslated && (
-              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-950/30 border border-emerald-800/50 text-[11px] font-mono shrink-0 animate-fade-in">
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-th-accent-tint border border-th-accent-border text-[11px] font-mono shrink-0 animate-fade-in">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <Terminal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="text-slate-400 shrink-0">Sends as:</span>
-                  <span className="text-emerald-300 font-semibold truncate">{consoleTranslation.command}</span>
+                  <Terminal className="w-3.5 h-3.5 text-th-accent-text shrink-0" />
+                  <span className="text-th-ink-subtle shrink-0">Sends as:</span>
+                  <span className="text-th-accent-soft font-semibold truncate">{consoleTranslation.command}</span>
                 </div>
-                <span className="text-[10px] text-slate-400 shrink-0">Console uses ? instead of /help</span>
+                <span className="text-[10px] text-th-ink-subtle shrink-0">Console uses ? instead of /help</span>
               </div>
             )}
 
             {/* World Context Transformation Preview / Manual Populate Hint */}
             {needsWorldHint && (
-              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-cyan-950/30 border border-cyan-800/50 text-[11px] font-mono shrink-0 animate-fade-in">
+              <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-th-info-tint border border-th-info-border text-[11px] font-mono shrink-0 animate-fade-in">
                 {autoApplyWorld && liveWorldPreview.wasModified ? (
                   <>
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <Compass className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-                      <span className="text-slate-400 shrink-0">Sends as:</span>
-                      <span className="text-cyan-300 truncate">{liveWorldPreview.command}</span>
+                      <Compass className="w-3.5 h-3.5 text-th-info-text shrink-0" />
+                      <span className="text-th-ink-subtle shrink-0">Sends as:</span>
+                      <span className="text-th-info-soft truncate">{liveWorldPreview.command}</span>
                     </div>
                     <button
                       type="button"
                       onClick={handleToggleAutoWorld}
-                      className="text-[10px] text-slate-400 hover:text-white underline shrink-0"
+                      className="text-[10px] text-th-ink-subtle hover:text-th-ink underline shrink-0"
                     >
                       Send Raw
                     </button>
                   </>
                 ) : (
                   <>
-                    <span className="text-slate-400 truncate">
+                    <span className="text-th-ink-subtle truncate">
                       Console command may require world context ({activeWorld})
                     </span>
                     <button
@@ -1450,7 +1450,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                         setCommandInput(wrapped.command + ' ');
                         inputRef.current?.focus();
                       }}
-                      className="text-[10px] px-2 py-0.5 rounded bg-cyan-600/30 hover:bg-cyan-600/50 border border-cyan-500/40 text-cyan-200 shrink-0"
+                      className="text-[10px] px-2 py-0.5 rounded bg-th-info-tint hover:bg-th-info-tint-hover border border-th-info-border text-th-info-soft shrink-0"
                     >
                       Populate {activeWorld}
                     </button>
@@ -1461,8 +1461,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
             {/* Interactive Terminal Input Bar */}
             <div className="relative shrink-0">
-              <div className="flex items-center gap-2 bg-slate-900 border border-slate-800 rounded-2xl p-1.5 pl-3">
-                <span className="font-mono text-emerald-400 text-sm font-bold select-none">&gt;</span>
+              <div className="flex items-center gap-2 bg-th-surface border border-th-border rounded-2xl p-1.5 pl-3">
+                <span className="font-mono text-th-accent-text text-sm font-bold select-none">&gt;</span>
                 <input
                   ref={inputRef}
                   type="text"
@@ -1470,7 +1470,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   onChange={(e) => setCommandInput(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={`Type /command or ? (${resolvedVersion.label})...`}
-                  className="flex-1 bg-transparent text-sm font-mono text-white placeholder-slate-500 focus:outline-none"
+                  className="flex-1 bg-transparent text-sm font-mono text-th-ink placeholder:text-th-ink-dim focus:outline-none"
                 />
 
                 {/* Mobile History Up/Down Quick Controls */}
@@ -1483,7 +1483,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                       setHistoryIndex(nextIdx);
                       setCommandInput(localHistory[nextIdx]);
                     }}
-                    className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
+                    className="p-1.5 text-th-ink-subtle hover:text-th-ink rounded-lg hover:bg-th-elevated"
                     title="Previous command in history"
                   >
                     <ChevronUp className="w-4 h-4" />
@@ -1501,7 +1501,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                         setCommandInput(localHistory[nextIdx]);
                       }
                     }}
-                    className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800"
+                    className="p-1.5 text-th-ink-subtle hover:text-th-ink rounded-lg hover:bg-th-elevated"
                     title="Next command in history"
                   >
                     <ChevronDown className="w-4 h-4" />
@@ -1512,7 +1512,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   type="button"
                   onClick={() => handleSendCommand()}
                   disabled={!commandInput.trim()}
-                  className="py-2 px-3.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.98]"
+                  className="py-2 px-3.5 bg-th-accent-btn hover:bg-th-accent-btn-hover disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-all active:scale-[0.98]"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">Send</span>
@@ -1529,8 +1529,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
           <div className="space-y-4 animate-fade-in">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-white">Online Players</h3>
-                <p className="text-xs text-slate-400">
+                <h3 className="text-base font-bold text-th-ink">Online Players</h3>
+                <p className="text-xs text-th-ink-subtle">
                   Tap any player to inspect coordinates, change gamemode, or moderate with safety prompts.
                 </p>
               </div>
@@ -1538,29 +1538,29 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 <button
                   type="button"
                   onClick={() => fetchServerDetails({ includePlayers: true })}
-                  className="py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-colors border border-slate-700"
+                  className="py-1.5 px-3 rounded-xl bg-th-elevated hover:bg-th-hover text-xs font-semibold text-th-ink-2 flex items-center gap-1.5 transition-colors border border-th-border-strong"
                   title="Query /list over RCON to refresh connected player list"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingLive ? 'animate-spin text-emerald-400' : ''}`} />
+                  <RefreshCw className={`w-3.5 h-3.5 ${isSyncingLive ? 'animate-spin text-th-accent-text' : ''}`} />
                   <span>Sync /list</span>
                 </button>
-                <span className="text-xs font-mono font-semibold px-2.5 py-1 bg-slate-900 border border-slate-800 rounded-xl text-emerald-400 tabular-nums">
+                <span className="text-xs font-mono font-semibold px-2.5 py-1 bg-th-surface border border-th-border rounded-xl text-th-accent-text tabular-nums">
                   {sandboxData.players.length} online
                 </span>
               </div>
             </div>
 
             {sandboxData.players.length === 0 ? (
-              <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-8 text-center text-slate-400 space-y-3">
-                <Users className="w-8 h-8 mx-auto text-slate-600 mb-2" />
-                <p className="text-sm font-semibold text-slate-300">No players currently listed.</p>
-                <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  If this is a live server, click below to query <code className="text-emerald-400">/list</code> via RCON or ensure RCON password is provided.
+              <div className="bg-th-surface-card border border-th-border rounded-2xl p-8 text-center text-th-ink-subtle space-y-3">
+                <Users className="w-8 h-8 mx-auto text-th-ink-dim mb-2" />
+                <p className="text-sm font-semibold text-th-ink-muted">No players currently listed.</p>
+                <p className="text-xs text-th-ink-dim max-w-sm mx-auto">
+                  If this is a live server, click below to query <code className="text-th-accent-text">/list</code> via RCON or ensure RCON password is provided.
                 </p>
                 <button
                   type="button"
                   onClick={() => fetchServerDetails({ includePlayers: true })}
-                  className="py-2 px-4 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/30 text-emerald-300 text-xs font-semibold inline-flex items-center gap-2 transition-colors active:scale-[0.98]"
+                  className="py-2 px-4 rounded-xl bg-th-accent-tint hover:bg-th-accent-tint-hover border border-th-accent-border text-th-accent-soft text-xs font-semibold inline-flex items-center gap-2 transition-colors active:scale-[0.98]"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Sync Player List (/list)</span>
@@ -1572,12 +1572,12 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   <div
                     key={player.uuid}
                     onClick={() => onSelectPlayer(player)}
-                    className="group bg-slate-900 hover:bg-slate-800/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 cursor-pointer transition-all active:scale-[0.99] flex items-center justify-between"
+                    className="group bg-th-surface hover:bg-th-elevated border border-th-border hover:border-th-border-strong rounded-2xl p-4 cursor-pointer transition-all active:scale-[0.99] flex items-center justify-between"
                   >
                     <div className="flex items-center gap-3">
                       {/* Avatar Head */}
-                      <div className="relative w-12 h-12 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-center overflow-hidden shrink-0">
-                        <User className="w-5 h-5 text-slate-500" />
+                      <div className="relative w-12 h-12 rounded-xl bg-th-inset border border-th-border flex items-center justify-center overflow-hidden shrink-0">
+                        <User className="w-5 h-5 text-th-ink-dim" />
                         <img
                           src={`https://minotar.net/helm/${player.username}/64.png`}
                           alt={player.username}
@@ -1591,17 +1591,17 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
                       <div>
                         <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-white text-sm group-hover:text-emerald-400 transition-colors">
+                          <span className="font-bold text-th-ink text-sm group-hover:text-th-accent-text transition-colors">
                             {player.username}
                           </span>
                           {player.isOp && (
-                            <span className="text-[10px] font-bold text-amber-400 bg-amber-950/60 border border-amber-800/60 px-1 rounded">
+                            <span className="text-[10px] font-bold text-th-warn-text bg-th-warn-tint border border-th-warn-border px-1 rounded">
                               OP
                             </span>
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
+                        <div className="flex items-center gap-2 text-xs text-th-ink-subtle mt-0.5">
                           {player.gamemode && (
                             <>
                               <span className="capitalize">{player.gamemode}</span>
@@ -1609,9 +1609,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                             </>
                           )}
                           {player.ping !== undefined ? (
-                            <span className="text-emerald-400 font-mono">{player.ping}ms</span>
+                            <span className="text-th-accent-text font-mono">{player.ping}ms</span>
                           ) : (
-                            <span className="text-emerald-400 font-medium">Online</span>
+                            <span className="text-th-accent-text font-medium">Online</span>
                           )}
                         </div>
                       </div>
@@ -1619,15 +1619,15 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
 
                     <div className="text-right">
                       {player.coordinates ? (
-                        <span className="text-[11px] font-mono text-slate-200 block">
+                        <span className="text-[11px] font-mono text-th-ink-2 block">
                           {player.coordinates.x}, {player.coordinates.y}, {player.coordinates.z}
                         </span>
                       ) : (
-                        <span className="text-[11px] font-mono text-emerald-400/90 block">
+                        <span className="text-[11px] font-mono text-th-accent-text block">
                           Active Session
                         </span>
                       )}
-                      <span className="text-[10px] text-slate-500 capitalize block mt-0.5">
+                      <span className="text-[10px] text-th-ink-dim capitalize block mt-0.5">
                         {player.dimension
                           ? player.dimension.replace(/^minecraft:/, '').replace(/_/g, ' ')
                           : player.coordinates
@@ -1648,8 +1648,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
         {activeTab === 'macros' && (
           <div className="space-y-4 animate-fade-in">
             <div>
-              <h3 className="text-base font-bold text-white">One-Tap Administrative Macros</h3>
-              <p className="text-xs text-slate-400">
+              <h3 className="text-base font-bold text-th-ink">One-Tap Administrative Macros</h3>
+              <p className="text-xs text-th-ink-subtle">
                 Trigger essential maintenance, world control, and safety-guarded actions without typing.
               </p>
             </div>
@@ -1685,14 +1685,14 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 return (
                   <div
                     key={idx}
-                    className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 flex flex-col justify-between"
+                    className="bg-th-surface border border-th-border hover:border-th-border-strong rounded-2xl p-4 flex flex-col justify-between"
                   >
                     <div>
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-sm font-bold text-white">{macro.label}</span>
+                        <span className="text-sm font-bold text-th-ink">{macro.label}</span>
                       </div>
-                      <p className="text-xs text-slate-400 mb-3">{macro.desc}</p>
-                      <div className="p-2 bg-slate-950 rounded-lg font-mono text-[11px] text-emerald-400 truncate mb-3">
+                      <p className="text-xs text-th-ink-subtle mb-3">{macro.desc}</p>
+                      <div className="p-2 bg-th-inset rounded-lg font-mono text-[11px] text-th-accent-text truncate mb-3">
                         {effectiveCmd}
                       </div>
                     </div>
@@ -1700,7 +1700,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     <button
                       type="button"
                       onClick={() => executeAndLog(effectiveCmd)}
-                      className="w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] bg-slate-800 hover:bg-slate-700 text-slate-200"
+                      className="w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] bg-th-elevated hover:bg-th-hover text-th-ink-2"
                     >
                       Execute Macro
                     </button>
@@ -1709,10 +1709,10 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               })}
 
               {/* Daylight Cycle Toggle Macro Card (non-destructive, placed above destructive actions) */}
-              <div className="bg-slate-900 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 flex flex-col justify-between">
+              <div className="bg-th-surface border border-th-border hover:border-th-border-strong rounded-2xl p-4 flex flex-col justify-between">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-sm font-bold text-white">Daylight Cycle</span>
+                    <span className="text-sm font-bold text-th-ink">Daylight Cycle</span>
                     <button
                       type="button"
                       role="switch"
@@ -1725,8 +1725,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                       }}
                       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors ${
                         sandboxData.daylightCycle === false
-                          ? 'bg-slate-800 border-slate-700'
-                          : 'bg-emerald-600 border-emerald-500'
+                          ? 'bg-th-elevated border-th-border-strong'
+                          : 'bg-th-accent-btn border-th-accent-btn-border'
                       }`}
                     >
                       <span
@@ -1736,9 +1736,9 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                       />
                     </button>
                   </div>
-                  <p className="text-xs text-slate-400 mb-3">
+                  <p className="text-xs text-th-ink-subtle mb-3">
                     Control whether sun/moon time progresses naturally (
-                    <span className="text-slate-200 font-medium">
+                    <span className="text-th-ink-2 font-medium">
                       {sandboxData.daylightCycle === null
                         ? 'Tap to set'
                         : sandboxData.daylightCycle
@@ -1747,7 +1747,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     </span>
                     )
                   </p>
-                  <div className="p-2 bg-slate-950 rounded-lg font-mono text-[11px] text-emerald-400 truncate mb-3">
+                  <div className="p-2 bg-th-inset rounded-lg font-mono text-[11px] text-th-accent-text truncate mb-3">
                     /gamerule {effectiveDaylightRule} {sandboxData.daylightCycle === false ? 'false' : 'true'}
                   </div>
                 </div>
@@ -1761,8 +1761,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     }}
                     className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] border ${
                       sandboxData.daylightCycle === true
-                        ? 'bg-emerald-600 border-emerald-500 text-white'
-                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                        ? 'bg-th-accent-btn border-th-accent-btn-border text-white'
+                        : 'bg-th-elevated hover:bg-th-hover border-th-border-strong text-th-ink-2'
                     }`}
                   >
                     Enable (true)
@@ -1775,8 +1775,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     }}
                     className={`py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] border ${
                       sandboxData.daylightCycle === false
-                        ? 'bg-amber-600 border-amber-500 text-white'
-                        : 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200'
+                        ? 'bg-th-warn-btn border-th-warn-border text-white'
+                        : 'bg-th-elevated hover:bg-th-hover border-th-border-strong text-th-ink-2'
                     }`}
                   >
                     Disable (false)
@@ -1799,17 +1799,17 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               ].map((macro, idx) => (
                 <div
                   key={`destructive_${idx}`}
-                  className="bg-slate-900 border border-red-900/40 hover:border-red-700/60 rounded-2xl p-4 flex flex-col justify-between"
+                  className="bg-th-surface border border-th-danger-border rounded-2xl p-4 flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-center justify-between mb-1">
-                      <span className="text-sm font-bold text-white">{macro.label}</span>
-                      <span className="text-[10px] font-bold text-red-400 bg-red-950/60 border border-red-800/60 px-1.5 py-0.2 rounded">
+                      <span className="text-sm font-bold text-th-ink">{macro.label}</span>
+                      <span className="text-[10px] font-bold text-th-danger-text bg-th-danger-tint border border-th-danger-border px-1.5 py-0.2 rounded">
                         Destructive
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 mb-3">{macro.desc}</p>
-                    <div className="p-2 bg-slate-950 rounded-lg font-mono text-[11px] text-emerald-400 truncate mb-3">
+                    <p className="text-xs text-th-ink-subtle mb-3">{macro.desc}</p>
+                    <div className="p-2 bg-th-inset rounded-lg font-mono text-[11px] text-th-accent-text truncate mb-3">
                       {macro.cmd}
                     </div>
                   </div>
@@ -1821,7 +1821,7 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                         ? onTriggerDestructiveCommand(macro.cmd)
                         : executeAndLog(macro.cmd)
                     }
-                    className="w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] bg-red-950/60 hover:bg-red-900/80 text-red-200 border border-red-800/50"
+                    className="w-full py-2 px-3 rounded-xl text-xs font-semibold transition-all active:scale-[0.98] bg-th-danger-tint hover:bg-th-danger-tint-hover text-th-danger-soft border border-th-danger-border"
                   >
                     Execute Macro
                   </button>
@@ -1839,27 +1839,27 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             {/* Whitelist Header with Sync Action */}
             <div className="flex items-center justify-between pb-2">
               <div>
-                <h3 className="text-base font-bold text-white">Whitelist & Access Control</h3>
-                <p className="text-xs text-slate-400">
+                <h3 className="text-base font-bold text-th-ink">Whitelist & Access Control</h3>
+                <p className="text-xs text-th-ink-subtle">
                   Manage authorized player access or query live server whitelist.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => fetchServerDetails({ includeWhitelist: true })}
-                className="py-1.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 flex items-center gap-1.5 transition-colors border border-slate-700"
+                className="py-1.5 px-3 rounded-xl bg-th-elevated hover:bg-th-hover text-xs font-semibold text-th-ink-2 flex items-center gap-1.5 transition-colors border border-th-border-strong"
                 title="Query /whitelist list over RCON"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingLive ? 'animate-spin text-emerald-400' : ''}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${isSyncingLive ? 'animate-spin text-th-accent-text' : ''}`} />
                 <span>Sync Whitelist</span>
               </button>
             </div>
 
             {/* Whitelist Toggle */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex items-center justify-between">
+            <div className="bg-th-surface border border-th-border rounded-2xl p-5 flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-white">Whitelist Protection</h3>
-                <p className="text-xs text-slate-400">
+                <h3 className="text-sm font-bold text-th-ink">Whitelist Protection</h3>
+                <p className="text-xs text-th-ink-subtle">
                   Only explicitly approved players can connect to this server.
                 </p>
               </div>
@@ -1877,8 +1877,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                 }}
                 className={`py-2 px-4 rounded-xl text-xs font-semibold transition-colors ${
                   sandboxData.whitelistEnabled
-                    ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-400'
+                    ? 'bg-th-accent-btn hover:bg-th-accent-btn-hover text-white'
+                    : 'bg-th-elevated hover:bg-th-hover text-th-ink-subtle'
                 }`}
               >
                 {sandboxData.whitelistEnabled ? 'Enabled' : 'Disabled'}
@@ -1886,8 +1886,8 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
             </div>
 
             {/* Add Player to Whitelist */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5">
-              <h3 className="text-sm font-bold text-white mb-2">Add Player to Whitelist</h3>
+            <div className="bg-th-surface border border-th-border rounded-2xl p-5">
+              <h3 className="text-sm font-bold text-th-ink mb-2">Add Player to Whitelist</h3>
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -1902,11 +1902,11 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                   value={newWhitelistPlayer}
                   onChange={(e) => setNewWhitelistPlayer(e.target.value)}
                   placeholder="Minecraft username (e.g. MineAdmin)..."
-                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                  className="flex-1 bg-th-inset border border-th-border rounded-xl px-3.5 py-2 text-xs text-th-ink placeholder:text-th-ink-dim focus:outline-none focus:border-th-accent-btn-border"
                 />
                 <button
                   type="submit"
-                  className="py-2 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  className="py-2 px-4 bg-th-accent-btn hover:bg-th-accent-btn-hover text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>Add</span>
@@ -1914,17 +1914,17 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
               </form>
 
               {/* List of Whitelisted Accounts */}
-              <div className="mt-4 pt-4 border-t border-slate-800">
-                <span className="text-xs text-slate-400 font-semibold block mb-2">
+              <div className="mt-4 pt-4 border-t border-th-border">
+                <span className="text-xs text-th-ink-subtle font-semibold block mb-2">
                   Whitelisted Accounts ({sandboxData.whitelist.length})
                 </span>
                 {sandboxData.whitelist.length === 0 ? (
-                  <div className="p-4 bg-slate-950/60 rounded-xl text-xs text-slate-500 text-center space-y-2">
+                  <div className="p-4 bg-th-inset-soft rounded-xl text-xs text-th-ink-dim text-center space-y-2">
                     <p>No whitelisted accounts recorded yet.</p>
                     <button
                       type="button"
                       onClick={() => fetchServerDetails({ includeWhitelist: true })}
-                      className="py-1 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs inline-flex items-center gap-1.5"
+                      className="py-1 px-3 rounded-lg bg-th-elevated hover:bg-th-hover text-th-ink-muted text-xs inline-flex items-center gap-1.5"
                     >
                       <RefreshCw className="w-3 h-3" />
                       <span>Query /whitelist list over RCON</span>
@@ -1935,13 +1935,13 @@ export const ServerDetailView: React.FC<ServerDetailViewProps> = ({
                     {sandboxData.whitelist.map((player, idx) => (
                       <div
                         key={idx}
-                        className="flex items-center gap-2 bg-slate-950 border border-slate-800 py-1.5 px-3 rounded-xl text-xs font-mono text-slate-200"
+                        className="flex items-center gap-2 bg-th-inset border border-th-border py-1.5 px-3 rounded-xl text-xs font-mono text-th-ink-2"
                       >
                         <span>{player}</span>
                         <button
                           type="button"
                           onClick={() => executeAndLog(`/whitelist remove ${player}`)}
-                          className="text-slate-500 hover:text-red-400 transition-colors"
+                          className="text-th-ink-dim hover:text-th-danger-text transition-colors"
                           title="Remove from whitelist"
                         >
                           <Trash2 className="w-3 h-3" />

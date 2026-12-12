@@ -1,25 +1,26 @@
 import React from 'react';
 
 /**
- * Standard Minecraft Java Edition Color Map
+ * Standard Minecraft Java Edition Color Map (theme-aware via CSS custom properties
+ * so § codes stay legible on both light Quartz/Smooth Stone and dark themes)
  */
 const MINECRAFT_COLORS: Record<string, string> = {
-  '0': '#000000',
-  '1': '#0000AA',
-  '2': '#00AA00',
-  '3': '#00AAAA',
-  '4': '#AA0000',
-  '5': '#AA00AA',
-  '6': '#FFAA00',
-  '7': '#AAAAAA',
-  '8': '#555555',
-  '9': '#5555FF',
-  'a': '#55FF55',
-  'b': '#55FFFF',
-  'c': '#FF5555',
-  'd': '#FF55FF',
-  'e': '#FFFF55',
-  'f': '#FFFFFF',
+  '0': 'var(--mc-0, #000000)',
+  '1': 'var(--mc-1, #0000AA)',
+  '2': 'var(--mc-2, #00AA00)',
+  '3': 'var(--mc-3, #00AAAA)',
+  '4': 'var(--mc-4, #AA0000)',
+  '5': 'var(--mc-5, #AA00AA)',
+  '6': 'var(--mc-6, #FFAA00)',
+  '7': 'var(--mc-7, #AAAAAA)',
+  '8': 'var(--mc-8, #555555)',
+  '9': 'var(--mc-9, #5555FF)',
+  'a': 'var(--mc-a, #55FF55)',
+  'b': 'var(--mc-b, #55FFFF)',
+  'c': 'var(--mc-c, #FF5555)',
+  'd': 'var(--mc-d, #FF55FF)',
+  'e': 'var(--mc-e, #FFFF55)',
+  'f': 'var(--mc-f, #FFFFFF)',
 };
 
 interface TextSegment {
@@ -147,7 +148,7 @@ export const MinecraftFormattedText: React.FC<{
   text: any;
   className?: string;
   defaultColor?: string;
-}> = ({ text, className = '', defaultColor = '#e2e8f0' }) => {
+}> = ({ text, className = '', defaultColor = 'var(--th-ink-2, #e2e8f0)' }) => {
   const segments = parseMinecraftText(text);
 
   return (

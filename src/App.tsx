@@ -22,7 +22,15 @@ import {
   saveHideSandbox,
   loadDestructiveGuardEnabled,
   saveDestructiveGuardEnabled,
+  loadThemePreference,
+  saveThemePreference,
 } from './utils/storage';
+import {
+  AppThemePreference,
+  ResolvedAppTheme,
+  applyAppTheme,
+  resolveAppTheme,
+} from './utils/theme';
 import { checkDestructiveCommand } from './utils/destructiveGuard';
 import {
   decryptSecret,
@@ -58,6 +66,12 @@ export default function App() {
   const [hideSandbox, setHideSandbox] = useState<boolean>(() => loadHideSandbox());
   const [destructiveGuardEnabled, setDestructiveGuardEnabled] = useState<boolean>(() =>
     loadDestructiveGuardEnabled()
+  );
+  const [themePreference, setThemePreference] = useState<AppThemePreference>(() =>
+    loadThemePreference()
+  );
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedAppTheme>(() =>
+    resolveAppTheme(loadThemePreference())
   );
 
   // Master PIN & Biometric Vault Lock State
@@ -169,6 +183,27 @@ export default function App() {
       delete win.__mineadminHandleBack;
     };
   }, []);
+
+  useEffect(() => {
+    setResolvedTheme(applyAppTheme(themePreference));
+
+    if (themePreference !== 'system' || typeof window === 'undefined' || !window.matchMedia) {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleSystemThemeChange = () => {
+      setResolvedTheme(applyAppTheme('system'));
+    };
+
+    if (typeof mediaQuery.addEventListener === 'function') {
+      mediaQuery.addEventListener('change', handleSystemThemeChange);
+      return () => mediaQuery.removeEventListener('change', handleSystemThemeChange);
+    }
+
+    mediaQuery.addListener(handleSystemThemeChange);
+    return () => mediaQuery.removeListener(handleSystemThemeChange);
+  }, [themePreference]);
 
   // Load servers purely from encrypted on-device storage & resolve active routes on native Android
   useEffect(() => {
@@ -526,6 +561,12 @@ export default function App() {
     }
   };
 
+  const handleChangeTheme = (nextTheme: AppThemePreference) => {
+    setThemePreference(nextTheme);
+    saveThemePreference(nextTheme);
+    setResolvedTheme(applyAppTheme(nextTheme));
+  };
+
   const handleToggleSandbox = () => {
     const next = !hideSandbox;
     setHideSandbox(next);
@@ -662,14 +703,14 @@ export default function App() {
   // Master PIN & Biometric Lock Screen Overlay
   if (isVaultLocked) {
     return (
-      <div className="min-h-[100dvh] bg-[#090d10] text-slate-100 flex items-center justify-center p-5 font-sans">
-        <div className="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 shadow-2xl space-y-5">
+      <div className="min-h-[100dvh] bg-th-canvas text-th-ink-2 flex items-center justify-center p-5 font-sans">
+        <div className="w-full max-w-sm bg-th-surface border border-th-border rounded-3xl p-6 shadow-2xl space-y-5">
           <div className="flex flex-col items-center text-center space-y-2">
-            <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <div className="w-14 h-14 rounded-2xl bg-th-accent-tint border border-th-accent-border flex items-center justify-center text-th-accent-text">
               <KeyRound className="w-7 h-7" />
             </div>
-            <h1 className="text-xl font-bold text-white">MineAdmin Vault Locked</h1>
-            <p className="text-xs text-slate-400">
+            <h1 className="text-xl font-bold text-th-ink">MineAdmin Vault Locked</h1>
+            <p className="text-xs text-th-ink-subtle">
               {biometricEnabled && biometricAvailable
                 ? 'Enter your Master PIN or use device biometrics to unlock your encrypted RCON server credentials.'
                 : 'Enter your Master PIN to unlock your encrypted RCON server credentials.'}
@@ -685,20 +726,20 @@ export default function App() {
               placeholder="Enter Master PIN"
               maxLength={8}
               autoFocus
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-center text-base font-mono tracking-widest text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              className="w-full bg-th-inset border border-th-border rounded-xl px-4 py-3 text-center text-base font-mono tracking-widest text-th-ink placeholder:text-th-ink-dim focus:outline-none focus:border-th-accent-btn-border"
               required
             />
 
             {pinError && (
-              <div className="p-2.5 rounded-xl bg-red-950/40 border border-red-800/60 text-red-300 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+              <div className="p-2.5 rounded-xl bg-th-danger-tint border border-th-danger-border text-th-danger-soft text-xs flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-th-danger-text" />
                 <span>{pinError}</span>
               </div>
             )}
 
             <button
               type="submit"
-              className="w-full py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-sm font-semibold transition-all active:scale-[0.98] shadow-lg shadow-emerald-950"
+              className="w-full py-3 px-4 bg-th-accent-btn hover:bg-th-accent-btn-hover text-white rounded-xl text-sm font-semibold transition-all active:scale-[0.98] shadow-lg shadow-th-accent-shadow"
             >
               Unlock Vault
             </button>
@@ -707,18 +748,18 @@ export default function App() {
           {biometricEnabled && biometricAvailable && (
             <div className="space-y-3 pt-1">
               <div className="flex items-center gap-3">
-                <div className="h-px flex-1 bg-slate-800" />
-                <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">or</span>
-                <div className="h-px flex-1 bg-slate-800" />
+                <div className="h-px flex-1 bg-th-border" />
+                <span className="text-[11px] uppercase tracking-wider text-th-ink-dim font-semibold">or</span>
+                <div className="h-px flex-1 bg-th-border" />
               </div>
 
               <button
                 type="button"
                 onClick={handleBiometricUnlock}
                 disabled={isBiometricPrompting}
-                className="w-full py-3 px-4 bg-slate-800/90 hover:bg-slate-800 border border-slate-700 text-emerald-300 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
+                className="w-full py-3 px-4 bg-th-elevated hover:bg-th-hover border border-th-border-strong text-th-accent-soft rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-all active:scale-[0.98] disabled:opacity-50"
               >
-                <Fingerprint className="w-4 h-4 text-emerald-400 shrink-0" />
+                <Fingerprint className="w-4 h-4 text-th-accent-text shrink-0" />
                 <span>{isBiometricPrompting ? 'Waiting for Biometrics...' : 'Unlock with Biometrics'}</span>
               </button>
             </div>
@@ -729,7 +770,7 @@ export default function App() {
   }
 
   return (
-    <div className="h-[100dvh] bg-[#090d10] text-slate-100 flex flex-col font-sans overflow-hidden selection:bg-emerald-500/30 selection:text-emerald-300">
+    <div className="h-[100dvh] bg-th-canvas text-th-ink-2 flex flex-col font-sans overflow-hidden selection:bg-th-accent-tint selection:text-th-accent-soft">
       {/* Top Bar Navigation */}
       <Navbar
         selectedServer={selectedServer}
@@ -756,16 +797,16 @@ export default function App() {
             style={{ top: 'calc(max(0.75rem, env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px)) + 0.25rem)' }}
           >
             <div
-              className={`backdrop-blur-md px-5 py-3 rounded-2xl shadow-2xl shadow-black/70 text-sm font-mono flex items-center justify-center gap-2.5 text-center border ${
+              className={`backdrop-blur-md px-5 py-3 rounded-2xl shadow-2xl shadow-black/40 text-sm font-mono flex items-center justify-center gap-2.5 text-center border ${
                 isErrorMsg
-                  ? 'bg-red-950/95 border-red-500/60 text-red-200'
-                  : 'bg-slate-900/95 border-emerald-500/50 text-emerald-200'
+                  ? 'bg-th-surface border-th-danger-border text-th-danger-soft'
+                  : 'bg-th-surface border-th-accent-border text-th-accent-soft'
               }`}
             >
               {isErrorMsg ? (
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-th-danger-text shrink-0" />
               ) : (
-                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
+                <Check className="w-4 h-4 text-th-accent-text shrink-0" />
               )}
               <span className="break-words">{actionFeedback}</span>
             </div>
@@ -778,6 +819,9 @@ export default function App() {
         {activePage === 'settings' ? (
           /* Global Settings View */
           <SettingsView
+            themePreference={themePreference}
+            resolvedTheme={resolvedTheme}
+            onChangeTheme={handleChangeTheme}
             hasSandboxServer={servers.some((s) => s.isSandbox)}
             hideSandbox={hideSandbox}
             onToggleSandbox={handleToggleSandbox}
@@ -811,12 +855,12 @@ export default function App() {
           <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 sm:py-8 space-y-6">
 
             {/* Dashboard Hero Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-th-border-soft">
               <div>
-                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
+                <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-th-ink">
                   Managed Minecraft Servers
                 </h1>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                <p className="text-xs sm:text-sm text-th-ink-subtle mt-1">
                   Monitor network health, execute remote RCON console commands, and moderate online players on the go.
                 </p>
               </div>
@@ -825,7 +869,7 @@ export default function App() {
               <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
                 <button
                   onClick={() => servers.forEach(handlePingServer)}
-                  className="py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                  className="py-2 px-3 rounded-xl bg-th-surface hover:bg-th-elevated border border-th-border text-xs font-semibold text-th-ink-muted hover:text-th-ink flex items-center gap-1.5 transition-colors whitespace-nowrap"
                   title="Ping all servers"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
@@ -841,27 +885,27 @@ export default function App() {
               if (visibleServers.length === 0) {
                 if (servers.length > 0 && hideSandbox) {
                   return (
-                    <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-10 text-center space-y-4 max-w-lg mx-auto my-12">
-                      <div className="w-14 h-14 bg-slate-800/80 border border-slate-700/60 text-slate-400 rounded-2xl flex items-center justify-center mx-auto">
+                    <div className="bg-th-surface-card border border-th-border rounded-3xl p-10 text-center space-y-4 max-w-lg mx-auto my-12">
+                      <div className="w-14 h-14 bg-th-elevated border border-th-border-strong text-th-ink-subtle rounded-2xl flex items-center justify-center mx-auto">
                         <EyeOff className="w-7 h-7" />
                       </div>
                       <div>
-                        <h3 className="text-lg font-bold text-white">Sandbox Server Hidden</h3>
-                        <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                        <h3 className="text-lg font-bold text-th-ink">Sandbox Server Hidden</h3>
+                        <p className="text-xs text-th-ink-subtle mt-1 leading-relaxed">
                           The Sandbox Demo tile is hidden in Settings and you haven't added any live servers yet.
                         </p>
                       </div>
                       <div className="flex items-center justify-center gap-3 pt-2">
                         <button
                           onClick={handleToggleSandbox}
-                          className="py-2.5 px-4 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98]"
+                          className="py-2.5 px-4 bg-th-elevated hover:bg-th-hover border border-th-border-strong text-th-ink rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-all active:scale-[0.98]"
                         >
-                          <Eye className="w-4 h-4 text-emerald-400" />
+                          <Eye className="w-4 h-4 text-th-accent-text" />
                           <span>Show Sandbox</span>
                         </button>
                         <button
                           onClick={() => setIsAddServerOpen(true)}
-                          className="py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 shadow-lg shadow-emerald-950 transition-all active:scale-[0.98]"
+                          className="py-2.5 px-4 bg-th-accent-btn hover:bg-th-accent-btn-hover text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 shadow-lg shadow-th-accent-shadow transition-all active:scale-[0.98]"
                         >
                           <Plus className="w-4 h-4" />
                           <span>Add Live Server</span>
@@ -872,19 +916,19 @@ export default function App() {
                 }
 
                 return (
-                  <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-10 text-center space-y-4 max-w-lg mx-auto my-12">
-                    <div className="w-14 h-14 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 rounded-2xl flex items-center justify-center mx-auto">
+                  <div className="bg-th-surface-card border border-th-border rounded-3xl p-10 text-center space-y-4 max-w-lg mx-auto my-12">
+                    <div className="w-14 h-14 bg-th-accent-tint border border-th-accent-border text-th-accent-text rounded-2xl flex items-center justify-center mx-auto">
                       <Server className="w-7 h-7" />
                     </div>
                     <div>
-                      <h3 className="text-lg font-bold text-white">No Servers Added Yet</h3>
-                      <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                      <h3 className="text-lg font-bold text-th-ink">No Servers Added Yet</h3>
+                      <p className="text-xs text-th-ink-subtle mt-1 leading-relaxed">
                         Add your live Spigot/Paper server or launch the interactive Sandbox Demo to start administering right away.
                       </p>
                     </div>
                     <button
                       onClick={() => setIsAddServerOpen(true)}
-                      className="py-2.5 px-5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 shadow-lg shadow-emerald-950 transition-all active:scale-[0.98]"
+                      className="py-2.5 px-5 bg-th-accent-btn hover:bg-th-accent-btn-hover text-white rounded-xl text-xs font-semibold inline-flex items-center gap-2 shadow-lg shadow-th-accent-shadow transition-all active:scale-[0.98]"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Add First Server</span>
@@ -978,7 +1022,7 @@ export default function App() {
       {/* Mobile Android Bottom Navigation Dock (flex shrink-0 so it never overlaps console input) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden shrink-0 z-40 bg-slate-950/95 border-t border-slate-800/90 backdrop-blur-lg px-2 pt-1.5 flex items-center justify-around shadow-2xl"
+        className="md:hidden shrink-0 z-40 bg-th-chrome border-t border-th-border-soft backdrop-blur-lg px-2 pt-1.5 flex items-center justify-around shadow-2xl"
         style={{ paddingBottom: 'max(0.4rem, env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))' }}
       >
         <button
@@ -989,8 +1033,8 @@ export default function App() {
           }}
           className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 px-2.5 rounded-xl text-[10px] font-medium transition-colors whitespace-nowrap ${
             selectedServer === null && activePage === 'servers'
-              ? 'text-emerald-400 font-bold'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'text-th-accent-text font-bold'
+              : 'text-th-ink-subtle hover:text-th-ink'
           }`}
         >
           <Server className="w-4 h-4 shrink-0" />
@@ -1002,7 +1046,7 @@ export default function App() {
             <button
               onClick={() => setSelectedServerTab('console')}
               className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 px-2.5 rounded-xl text-[10px] font-medium transition-colors whitespace-nowrap ${
-                selectedServerTab === 'console' ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'
+                selectedServerTab === 'console' ? 'text-th-accent-text font-bold' : 'text-th-ink-subtle hover:text-th-ink'
               }`}
             >
               <Terminal className="w-4 h-4 shrink-0" />
@@ -1011,7 +1055,7 @@ export default function App() {
             <button
               onClick={() => setSelectedServerTab('players')}
               className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 px-2.5 rounded-xl text-[10px] font-medium transition-colors whitespace-nowrap ${
-                selectedServerTab === 'players' ? 'text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'
+                selectedServerTab === 'players' ? 'text-th-accent-text font-bold' : 'text-th-ink-subtle hover:text-th-ink'
               }`}
             >
               <Users className="w-4 h-4 shrink-0" />
@@ -1022,9 +1066,9 @@ export default function App() {
 
         <button
           onClick={() => setIsVaultModalOpen(true)}
-          className="min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 px-2.5 rounded-xl text-[10px] font-medium text-slate-400 hover:text-emerald-400 transition-colors whitespace-nowrap"
+          className="min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 px-2.5 rounded-xl text-[10px] font-medium text-th-ink-subtle hover:text-th-accent-text transition-colors whitespace-nowrap"
         >
-          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+          <ShieldCheck className="w-4 h-4 text-th-accent-text shrink-0" />
           <span>Vault</span>
         </button>
 
@@ -1032,8 +1076,8 @@ export default function App() {
           onClick={() => setActivePage('settings')}
           className={`min-h-[44px] flex flex-col items-center justify-center gap-1 py-1 px-2.5 rounded-xl text-[10px] font-medium transition-colors whitespace-nowrap ${
             activePage === 'settings'
-              ? 'text-emerald-400 font-bold'
-              : 'text-slate-400 hover:text-slate-200'
+              ? 'text-th-accent-text font-bold'
+              : 'text-th-ink-subtle hover:text-th-ink'
           }`}
         >
           <Settings className="w-4 h-4 shrink-0" />

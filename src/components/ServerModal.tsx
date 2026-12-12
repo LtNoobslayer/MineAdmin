@@ -214,23 +214,23 @@ export const ServerModal: React.FC<ServerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-2xl text-slate-100 max-h-[92vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-th-backdrop backdrop-blur-sm animate-fade-in">
+      <div className="relative w-full max-w-md bg-th-surface border border-th-border rounded-2xl p-5 sm:p-6 shadow-2xl text-th-ink-2 max-h-[92vh] overflow-y-auto">
+        <div className="flex items-center justify-between pb-3 border-b border-th-border mb-4">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
+            <div className="p-2 rounded-xl bg-th-accent-tint border border-th-accent-border text-th-accent-text">
               <Server className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">
+              <h3 className="text-base font-bold text-th-ink">
                 {initialServer ? 'Edit Minecraft Server' : 'Add Minecraft Server'}
               </h3>
-              <p className="text-xs text-slate-400">Configure network addresses & RCON access</p>
+              <p className="text-xs text-th-ink-subtle">Configure network addresses & RCON access</p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="p-1 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+            className="p-1 text-th-ink-subtle hover:text-th-ink rounded-lg hover:bg-th-elevated transition-colors"
             aria-label="Close"
           >
             <X className="w-5 h-5" />
@@ -240,22 +240,22 @@ export const ServerModal: React.FC<ServerModalProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4">
           {/* Server Name */}
           <div>
-            <label className="text-xs font-semibold text-slate-300 block mb-1">Server Name *</label>
+            <label className="text-xs font-semibold text-th-ink-muted block mb-1">Server Name *</label>
             <input
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Survival SMP, Home Server"
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+              className="w-full bg-th-inset border border-th-border rounded-xl px-3.5 py-2.5 text-sm text-th-ink placeholder:text-th-ink-dim focus:outline-none focus:border-th-accent-btn-border"
               required
             />
           </div>
 
           {/* Sandbox Toggle */}
-          <div className="p-3 bg-slate-950/60 border border-slate-800 rounded-xl flex items-center justify-between">
+          <div className="p-3 bg-th-inset-soft border border-th-border rounded-xl flex items-center justify-between">
             <div>
-              <span className="text-xs font-semibold text-white block">Sandbox Mode</span>
-              <span className="text-[11px] text-slate-400 block">
+              <span className="text-xs font-semibold text-th-ink block">Sandbox Mode</span>
+              <span className="text-[11px] text-th-ink-subtle block">
                 Simulate active players, TPS, and events without live server ports
               </span>
             </div>
@@ -263,7 +263,7 @@ export const ServerModal: React.FC<ServerModalProps> = ({
               type="checkbox"
               checked={isSandbox}
               onChange={(e) => setIsSandbox(e.target.checked)}
-              className="w-4 h-4 accent-emerald-500 rounded cursor-pointer"
+              className="w-4 h-4 accent-emerald-600 rounded cursor-pointer"
             />
           </div>
 
@@ -273,8 +273,8 @@ export const ServerModal: React.FC<ServerModalProps> = ({
               <div className="space-y-2.5">
                 <div className="grid grid-cols-3 gap-2">
                   <div className="col-span-2">
-                    <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5 mb-1">
-                      <Globe className="w-3.5 h-3.5 text-emerald-400" />
+                    <label className="text-xs font-semibold text-th-ink-muted flex items-center gap-1.5 mb-1">
+                      <Globe className="w-3.5 h-3.5 text-th-accent-text" />
                       <span>Public Host / IP</span>
                     </label>
                     <input
@@ -282,68 +282,68 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                       value={host}
                       onChange={(e) => setHost(e.target.value)}
                       placeholder="play.example.com or 203.0.113.5"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500"
+                      className="w-full bg-th-inset border border-th-border rounded-xl px-3.5 py-2 text-sm text-th-ink placeholder:text-th-ink-dim font-mono focus:outline-none focus:border-th-accent-btn-border"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-semibold text-slate-300 block mb-1">Game Port</label>
+                    <label className="text-xs font-semibold text-th-ink-muted block mb-1">Game Port</label>
                     <input
                       type="number"
                       value={port}
                       onChange={(e) => setPort(e.target.value)}
                       placeholder="25565"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                      className="w-full bg-th-inset border border-th-border rounded-xl px-3.5 py-2 text-sm text-th-ink font-mono focus:outline-none focus:border-th-accent-btn-border"
                     />
                   </div>
                 </div>
 
                 {/* Private / LAN IP */}
                 <div>
-                  <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5 mb-1">
-                    <Home className="w-3.5 h-3.5 text-cyan-400" />
+                  <label className="text-xs font-semibold text-th-ink-muted flex items-center gap-1.5 mb-1">
+                    <Home className="w-3.5 h-3.5 text-th-info-text" />
                     <span>Private / LAN IP</span>
-                    <span className="text-[10px] font-normal text-slate-500">(Optional)</span>
+                    <span className="text-[10px] font-normal text-th-ink-dim">(Optional)</span>
                   </label>
                   <input
                     type="text"
                     value={privateHost}
                     onChange={(e) => setPrivateHost(e.target.value)}
                     placeholder="192.168.1.50 or 10.0.0.25"
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white placeholder-slate-500 font-mono focus:outline-none focus:border-cyan-500"
+                    className="w-full bg-th-inset border border-th-border rounded-xl px-3.5 py-2 text-sm text-th-ink placeholder:text-th-ink-dim font-mono focus:outline-none focus:border-th-info-btn"
                   />
-                  <p className="text-[11px] text-slate-400 mt-1 leading-snug">
+                  <p className="text-[11px] text-th-ink-subtle mt-1 leading-snug">
                     Save both to switch automatically between local Wi-Fi and remote cellular data using whichever responds first.
                   </p>
                 </div>
 
                 {formError && (
-                  <div className="p-2.5 rounded-xl bg-red-950/40 border border-red-800/60 text-red-300 text-xs flex items-center gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 text-red-400" />
+                  <div className="p-2.5 rounded-xl bg-th-danger-tint border border-th-danger-border text-th-danger-soft text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 text-th-danger-text" />
                     <span>{formError}</span>
                   </div>
                 )}
               </div>
 
               {/* RCON Credentials with Hardware Encryption Vault */}
-              <div className="pt-2 border-t border-slate-800/60 space-y-2">
+              <div className="pt-2 border-t border-th-border-soft space-y-2">
                 <div className="grid grid-cols-3 gap-2">
                   <div className="col-span-1">
-                    <label className="text-xs font-semibold text-slate-300 block mb-1">RCON Port</label>
+                    <label className="text-xs font-semibold text-th-ink-muted block mb-1">RCON Port</label>
                     <input
                       type="number"
                       value={rconPort}
                       onChange={(e) => setRconPort(e.target.value)}
                       placeholder="25575"
-                      className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                      className="w-full bg-th-inset border border-th-border rounded-xl px-3.5 py-2 text-sm text-th-ink font-mono focus:outline-none focus:border-th-accent-btn-border"
                     />
                   </div>
                   <div className="col-span-2">
                     <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-semibold text-slate-300">RCON Password</label>
+                      <label className="text-xs font-semibold text-th-ink-muted">RCON Password</label>
                       <button
                         type="button"
                         onClick={() => setShowPassword(!showPassword)}
-                        className="text-[11px] text-slate-400 hover:text-emerald-400 flex items-center gap-1 transition-colors"
+                        className="text-[11px] text-th-ink-subtle hover:text-th-accent-text flex items-center gap-1 transition-colors"
                       >
                         {showPassword ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                         <span>{showPassword ? 'Hide' : 'Reveal'}</span>
@@ -355,9 +355,9 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                         value={rconPassword}
                         onChange={(e) => setRconPassword(e.target.value)}
                         placeholder="Console RCON secret"
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 pr-8 text-sm text-white placeholder-slate-500 font-mono focus:outline-none focus:border-emerald-500"
+                        className="w-full bg-th-inset border border-th-border rounded-xl px-3.5 py-2 pr-8 text-sm text-th-ink placeholder:text-th-ink-dim font-mono focus:outline-none focus:border-th-accent-btn-border"
                       />
-                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-emerald-400 pointer-events-none">
+                      <div className="absolute right-2.5 top-1/2 -translate-y-1/2 text-th-accent-text pointer-events-none">
                         <Lock className="w-3.5 h-3.5" />
                       </div>
                     </div>
@@ -365,11 +365,11 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                 </div>
 
                 {/* Vault Notice Badge */}
-                <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-800/50 flex items-start gap-2 text-[11px]">
-                  <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div className="p-2.5 rounded-xl bg-th-accent-tint border border-th-accent-border flex items-start gap-2 text-[11px]">
+                  <ShieldCheck className="w-4 h-4 text-th-accent-text shrink-0 mt-0.5" />
                   <div>
-                    <span className="text-emerald-300 font-semibold block">Protected by AES-256 On-Device Vault</span>
-                    <span className="text-slate-400 block mt-0.5 leading-snug">
+                    <span className="text-th-accent-soft font-semibold block">Protected by AES-256 On-Device Vault</span>
+                    <span className="text-th-ink-subtle block mt-0.5 leading-snug">
                       Passwords are encrypted before storage and never sent to cloud servers. Only decrypted locally on demand.
                     </span>
                   </div>
@@ -379,10 +379,10 @@ export const ServerModal: React.FC<ServerModalProps> = ({
           )}
 
           {/* World Spawn Point (Optional) */}
-          <div className="pt-2 border-t border-slate-800/60">
+          <div className="pt-2 border-t border-th-border-soft">
             <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-semibold text-slate-300">World Spawn Coordinates (Optional)</label>
-              <span className="text-[10px] text-slate-500">For "TP to Spawn" buttons</span>
+              <label className="text-xs font-semibold text-th-ink-muted">World Spawn Coordinates (Optional)</label>
+              <span className="text-[10px] text-th-ink-dim">For "TP to Spawn" buttons</span>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <div>
@@ -391,7 +391,7 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                   value={spawnX}
                   onChange={(e) => setSpawnX(e.target.value)}
                   placeholder="X (e.g. 100)"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-th-inset border border-th-border rounded-xl px-3 py-2 text-xs text-th-ink font-mono placeholder:text-th-ink-dim focus:outline-none focus:border-th-accent-btn-border"
                 />
               </div>
               <div>
@@ -400,7 +400,7 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                   value={spawnY}
                   onChange={(e) => setSpawnY(e.target.value)}
                   placeholder="Y (e.g. 64)"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-th-inset border border-th-border rounded-xl px-3 py-2 text-xs text-th-ink font-mono placeholder:text-th-ink-dim focus:outline-none focus:border-th-accent-btn-border"
                 />
               </div>
               <div>
@@ -409,24 +409,24 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                   value={spawnZ}
                   onChange={(e) => setSpawnZ(e.target.value)}
                   placeholder="Z (e.g. -200)"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-th-inset border border-th-border rounded-xl px-3 py-2 text-xs text-th-ink font-mono placeholder:text-th-ink-dim focus:outline-none focus:border-th-accent-btn-border"
                 />
               </div>
             </div>
           </div>
 
           {/* Designated Worlds / Dimensions & Game Version */}
-          <div className="pt-2 border-t border-slate-800/60 space-y-3">
+          <div className="pt-2 border-t border-th-border-soft space-y-3">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-                  <Compass className="w-3.5 h-3.5 text-emerald-400" />
+                <label className="text-xs font-semibold text-th-ink-muted flex items-center gap-1.5">
+                  <Compass className="w-3.5 h-3.5 text-th-accent-text" />
                   <span>Worlds / Dimensions</span>
                 </label>
-                <span className="text-[10px] text-slate-500">Tap tag to set active target</span>
+                <span className="text-[10px] text-th-ink-dim">Tap tag to set active target</span>
               </div>
-              <p className="text-[11px] text-slate-400 mb-2 leading-snug">
-                Used to auto-populate world arguments and target console commands like <code className="text-emerald-400">/time</code> or <code className="text-emerald-400">/weather</code>.
+              <p className="text-[11px] text-th-ink-subtle mb-2 leading-snug">
+                Used to auto-populate world arguments and target console commands like <code className="text-th-accent-text">/time</code> or <code className="text-th-accent-text">/weather</code>.
               </p>
 
               {/* Saved world tags */}
@@ -438,8 +438,8 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                       key={world}
                       className={`inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg border text-[11px] font-mono transition-colors ${
                         isSelected
-                          ? 'bg-emerald-950/60 border-emerald-500/60 text-emerald-300 font-semibold'
-                          : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700'
+                          ? 'bg-th-accent-tint border-th-accent-btn-border text-th-accent-soft font-semibold'
+                          : 'bg-th-inset border-th-border text-th-ink-muted hover:border-th-border-strong'
                       }`}
                     >
                       <button
@@ -454,7 +454,7 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleRemoveWorld(world)}
-                          className="p-0.5 text-slate-500 hover:text-red-400 rounded"
+                          className="p-0.5 text-th-ink-dim hover:text-th-danger-text rounded"
                           aria-label={`Remove ${world}`}
                         >
                           <X className="w-3 h-3" />
@@ -478,12 +478,12 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                     }
                   }}
                   placeholder="Add world ID (e.g. minecraft:overworld, resource_dim)"
-                  className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-emerald-500"
+                  className="flex-1 bg-th-inset border border-th-border rounded-xl px-3 py-1.5 text-xs text-th-ink font-mono placeholder:text-th-ink-dim focus:outline-none focus:border-th-accent-btn-border"
                 />
                 <button
                   type="button"
                   onClick={() => handleAddWorld()}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-semibold text-slate-200 flex items-center gap-1 transition-colors"
+                  className="px-3 py-1.5 bg-th-elevated hover:bg-th-hover border border-th-border-strong rounded-xl text-xs font-semibold text-th-ink-2 flex items-center gap-1 transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add</span>
@@ -498,7 +498,7 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                       key={preset}
                       type="button"
                       onClick={() => handleAddWorld(preset)}
-                      className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-950/80 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-emerald-300 transition-colors"
+                      className="text-[10px] font-mono px-2 py-0.5 rounded bg-th-inset-soft hover:bg-th-elevated border border-th-border text-th-ink-subtle hover:text-th-accent-soft transition-colors"
                     >
                       + {preset}
                     </button>
@@ -508,10 +508,10 @@ export const ServerModal: React.FC<ServerModalProps> = ({
             </div>
 
             {/* Auto-apply world context toggle */}
-            <div className="p-2.5 bg-slate-950/60 border border-slate-800 rounded-xl flex items-center justify-between gap-2">
+            <div className="p-2.5 bg-th-inset-soft border border-th-border rounded-xl flex items-center justify-between gap-2">
               <div>
-                <span className="text-xs font-semibold text-white block">Auto-Target Active World in Console</span>
-                <span className="text-[11px] text-slate-400 block leading-snug">
+                <span className="text-xs font-semibold text-th-ink block">Auto-Target Active World in Console</span>
+                <span className="text-[11px] text-th-ink-subtle block leading-snug">
                   Automatically scope world-dependent console commands to the selected world
                 </span>
               </div>
@@ -519,16 +519,16 @@ export const ServerModal: React.FC<ServerModalProps> = ({
                 type="checkbox"
                 checked={autoApplyWorldContext}
                 onChange={(e) => setAutoApplyWorldContext(e.target.checked)}
-                className="w-4 h-4 accent-emerald-500 rounded cursor-pointer shrink-0"
+                className="w-4 h-4 accent-emerald-600 rounded cursor-pointer shrink-0"
               />
             </div>
 
             {/* Game Version Override */}
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-semibold text-slate-300">Command Autocomplete Version</label>
+                <label className="text-xs font-semibold text-th-ink-muted">Command Autocomplete Version</label>
                 {initialServer?.cachedStatus?.version && (
-                  <span className="text-[10px] text-emerald-400 font-mono">
+                  <span className="text-[10px] text-th-accent-text font-mono">
                     Detected: {initialServer.cachedStatus.version}
                   </span>
                 )}
@@ -536,7 +536,7 @@ export const ServerModal: React.FC<ServerModalProps> = ({
               <select
                 value={minecraftVersion}
                 onChange={(e) => setMinecraftVersion(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-emerald-500"
+                className="w-full bg-th-inset border border-th-border rounded-xl px-3 py-2 text-xs text-th-ink font-mono focus:outline-none focus:border-th-accent-btn-border"
               >
                 <option value="">
                   Auto-detect from Server Ping{initialServer?.cachedStatus?.version ? ` (${initialServer.cachedStatus.version})` : ''}
@@ -556,9 +556,9 @@ export const ServerModal: React.FC<ServerModalProps> = ({
               type="button"
               onClick={handleTest}
               disabled={testingPing}
-              className="w-full py-2 px-3 bg-slate-800 hover:bg-slate-700/80 border border-slate-700/70 rounded-xl text-xs font-semibold text-slate-200 flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
+              className="w-full py-2 px-3 bg-th-elevated hover:bg-th-hover border border-th-border-strong rounded-xl text-xs font-semibold text-th-ink-2 flex items-center justify-center gap-1.5 transition-colors disabled:opacity-50"
             >
-              <Wifi className={`w-3.5 h-3.5 ${testingPing ? 'animate-pulse text-emerald-400' : 'text-slate-400'}`} />
+              <Wifi className={`w-3.5 h-3.5 ${testingPing ? 'animate-pulse text-th-accent-text' : 'text-th-ink-subtle'}`} />
               <span>{testingPing ? 'Testing Addresses...' : 'Test Connection Ping'}</span>
             </button>
 
@@ -566,31 +566,31 @@ export const ServerModal: React.FC<ServerModalProps> = ({
               <div
                 className={`mt-2 p-2.5 rounded-xl border text-xs flex items-start gap-2 ${
                   testResult.success
-                    ? 'bg-emerald-950/40 border-emerald-800/60 text-emerald-300'
-                    : 'bg-red-950/40 border-red-800/60 text-red-300'
+                    ? 'bg-th-accent-tint border-th-accent-border text-th-accent-soft'
+                    : 'bg-th-danger-tint border-th-danger-border text-th-danger-soft'
                 }`}
               >
                 {testResult.success ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-th-accent-text mt-0.5" />
                 ) : (
-                  <AlertCircle className="w-4 h-4 shrink-0 text-red-400 mt-0.5" />
+                  <AlertCircle className="w-4 h-4 shrink-0 text-th-danger-text mt-0.5" />
                 )}
                 <span className="leading-snug">{testResult.message}</span>
               </div>
             )}
           </div>
 
-          <div className="flex items-center gap-2 pt-3 border-t border-slate-800">
+          <div className="flex items-center gap-2 pt-3 border-t border-th-border">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl transition-colors"
+              className="flex-1 py-2.5 px-4 bg-th-elevated hover:bg-th-hover text-th-ink-muted text-xs font-semibold rounded-xl transition-colors"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="flex-1 py-2.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl shadow-sm transition-all active:scale-[0.98]"
+              className="flex-1 py-2.5 px-4 bg-th-accent-btn hover:bg-th-accent-btn-hover text-white text-xs font-semibold rounded-xl shadow-sm transition-all active:scale-[0.98]"
             >
               Save Server
             </button>
