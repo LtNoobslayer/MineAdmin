@@ -123,7 +123,7 @@ jobs:
 
       - name: Publish Pre-Release APK to GitHub Releases
         if: "!startsWith(github.ref, 'refs/tags/v') && github.event.inputs.release_type != 'release' && github.event_name != 'pull_request'"
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: latest
           name: Latest Debug Build
@@ -194,7 +194,7 @@ jobs:
 
       - name: Publish Full Release to GitHub Releases
         if: "startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.release_type == 'release' && (inputs.publish_release == true || github.event.inputs.publish_release == 'true'))"
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.release_meta.outputs.version_tag }}
           target_commitish: ${{ github.sha }}
